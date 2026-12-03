@@ -1,0 +1,70 @@
+# Contributing to Mentix
+
+Thanks for your interest. Mentix is early, so issues that question the direction are as welcome as pull requests.
+
+## Ways to help
+
+- Try it with your agent harness and report what broke.
+- Add or test an integration for another MCP-capable harness (Codex, Claude Code, and others).
+- Work on an item from the roadmap in [`docs/architecture.md`](./docs/architecture.md#roadmap).
+- Improve the docs, especially setup on platforms we haven't tested.
+
+For anything larger than a small fix, please open an issue first so we can agree on the approach before you write the code.
+
+## Development setup
+
+Requirements: Node.js 20 or later (22 recommended, see `.nvmrc`) and pnpm 10 (run `corepack enable` to get the version pinned in `package.json`).
+
+```bash
+git clone https://github.com/CharlesChan1996/mentix.git
+cd mentix
+pnpm install
+pnpm build
+pnpm test
+```
+
+To run the full loop locally, see [`docs/self-hosting.md`](./docs/self-hosting.md). `mentix login --dev` skips GitHub OAuth for local testing.
+
+## Repository layout
+
+| Package                 | Purpose                                                                              |
+| ----------------------- | ------------------------------------------------------------------------------------ |
+| `packages/common`       | Wire types, sanitizer, context slicer, Ed25519 signing. No I/O.                      |
+| `packages/mcp-server`   | The `mention_user` MCP tool (stdio). A thin adapter that forwards to the daemon.     |
+| `packages/cli`          | The `mentix` CLI and the local daemon. Owns the human preview step.                  |
+| `packages/relay-server` | The relay: routing, invite links, reply delivery. Self-hosted, not published to npm. |
+
+## Before you open a pull request
+
+```bash
+pnpm build
+pnpm test
+pnpm lint
+pnpm format:check
+```
+
+CI runs the same commands on Node 20 and 22.
+
+- Keep pull requests focused on one change.
+- Add or update tests for logic in `packages/common`.
+- Add an entry to `CHANGELOG.md` under "Unreleased".
+- Use [Conventional Commits](https://www.conventionalcommits.org/) style for commit messages, for example `feat(cli): add --name to attach` or `fix(relay): reject expired invite tokens`.
+
+## Design invariants
+
+These are deliberate and protect the people on both ends of a mention. A change that weakens one needs an issue and a discussion first:
+
+1. Nothing is shared until the sender has seen a preview and approved it.
+2. Sharing is scoped by default. Full history only when the sender explicitly asks.
+3. Content is sanitized on the sender's machine and again on the relay.
+4. A reply is appended text. It never triggers a tool call or any action on the other side.
+
+Details are in [`docs/architecture.md`](./docs/architecture.md#design-invariants).
+
+## Code of conduct
+
+This project follows the [Code of Conduct](./CODE_OF_CONDUCT.md).
+
+## License
+
+By contributing, you agree that your contributions are licensed under the [MIT License](./LICENSE).

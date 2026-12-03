@@ -1,0 +1,58 @@
+{
+  "name": "@mentix/cli",
+  "version": "0.1.0",
+  "description": "The mentix CLI and local daemon. @mention a teammate from inside your AI agent session; they get notified and see the shared context.",
+  "keywords": [
+    "mentix",
+    "cli",
+    "mcp",
+    "model-context-protocol",
+    "ai-agent",
+    "collaboration",
+    "mention",
+    "hermes-agent"
+  ],
+  "license": "MIT",
+  "author": "Rongquan Chen (https://github.com/CharlesChan1996)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CharlesChan1996/mentix.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/CharlesChan1996/mentix/tree/main/packages/cli#readme",
+  "bugs": {
+    "url": "https://github.com/CharlesChan1996/mentix/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "type": "module",
+  "bin": {
+    "mentix": "dist/bin.js"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.*",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@mentix/common": "workspace:*",
+    "commander": "^12.1.0",
+    "ws": "^8.18.0",
+    "node-notifier": "^10.0.1",
+    "conf": "^13.0.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "@types/node": "^22.7.0",
+    "@types/ws": "^8.5.12",
+    "@types/node-notifier": "^8.0.5"
+  }
+}

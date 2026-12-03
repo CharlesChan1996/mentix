@@ -1,0 +1,40 @@
+{
+  "name": "@mentix/relay-server",
+  "version": "0.1.0",
+  "description": "Self-hosted relay for Mentix: routes mentions, invite links, and replies.",
+  "keywords": [
+    "mentix",
+    "relay",
+    "websocket"
+  ],
+  "license": "MIT",
+  "author": "Rongquan Chen (https://github.com/CharlesChan1996)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CharlesChan1996/mentix.git",
+    "directory": "packages/relay-server"
+  },
+  "homepage": "https://github.com/CharlesChan1996/mentix/tree/main/packages/relay-server#readme",
+  "bugs": {
+    "url": "https://github.com/CharlesChan1996/mentix/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "node --watch dist/server.js",
+    "start": "node dist/server.js"
+  },
+  "dependencies": {
+    "@mentix/common": "workspace:*",
+    "fastify": "^4.28.1",
+    "@fastify/websocket": "^10.0.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "@types/node": "^22.7.0"
+  }
+}

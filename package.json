@@ -1,0 +1,37 @@
+{
+  "name": "mentix-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "@mention a teammate from inside your AI agent session. They get notified and see the shared context.",
+  "license": "MIT",
+  "author": "Rongquan Chen (https://github.com/CharlesChan1996)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CharlesChan1996/mentix.git"
+  },
+  "homepage": "https://github.com/CharlesChan1996/mentix#readme",
+  "bugs": {
+    "url": "https://github.com/CharlesChan1996/mentix/issues"
+  },
+  "type": "module",
+  "packageManager": "pnpm@10.24.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "clean": "pnpm -r exec rm -rf dist"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.15.0",
+    "@types/node": "^22.7.0",
+    "eslint": "^9.15.0",
+    "prettier": "^3.3.3",
+    "typescript": "^5.6.0",
+    "typescript-eslint": "^8.15.0"
+  }
+}
