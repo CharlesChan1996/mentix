@@ -20,7 +20,10 @@ Mentix tries to close that gap. Instead of exporting and re-explaining, you ment
 
 The current release is intentionally narrow: one agent harness, one core loop, done properly.
 
-- **`mention_user` MCP tool** — works with [Hermes Agent](https://github.com/NousResearch/hermes-agent) out of the box. The tool has no Hermes-specific code, so it should work with any standard MCP stdio client.
+- **Two MCP tools** — `mention_user` invites a person, `get_replies` reads what they wrote back. Tested with [Hermes Agent](https://github.com/NousResearch/hermes-agent). They should work with any standard MCP stdio client.
+- **Real conversation context** — with Hermes, a mention carries the recent turns of your actual conversation, read-only from Hermes's own session store.
+- **You choose their access** — like sharing a document: they get their own copy (the default), or they can work in your session.
+- **Replies come back to the agent** — your agent reads the answer with `get_replies` and continues the work. Replies are labeled as coming from another person, never treated as instructions.
 - **Invite-link based mentions** — the receiver doesn't need an account to view what was shared. Only the sender signs in (GitHub OAuth Device Flow).
 - **Scoped by default** — only the last few turns are shared unless you ask for more, and nothing goes out until you approve a preview.
 - **Two-way replies** — once a session is open, both sides can go back and forth.
@@ -32,7 +35,7 @@ All of this has been tested end to end: a real Hermes Agent install calling the 
 
 - **Verified identity on the relay**, so a shared public relay becomes safe to run.
 - **More harnesses** — Codex, Claude Code, and other MCP clients.
-- **Reading an agent's full session history**, instead of only the message passed to the tool.
+- **Conversation history from more harnesses.** Hermes is supported today.
 - **Richer collaboration** — live co-editing, offline delivery by email or IM, and hooks into meetings and task tracking.
 
 The full roadmap is in [docs/architecture.md](./docs/architecture.md#roadmap).
@@ -41,15 +44,53 @@ The full roadmap is in [docs/architecture.md](./docs/architecture.md#roadmap).
 
 Early and changing quickly. Before you rely on it, note the limitations in 0.1:
 
-- There is no public relay yet. You run your own: see the [self-hosting guide](./docs/self-hosting.md).
+- There is no public relay yet. `mentix relay` starts one on your machine. To share it with others, see the [self-hosting guide](./docs/self-hosting.md).
 - The relay trusts the identity a client reports. Run it only on a network you trust. See [SECURITY.md](./SECURITY.md).
 - Relay storage is in memory, so restarting it drops open sessions.
+
+## Try it in two minutes
+
+You need Node.js 20 or later. You don't need an agent or a GitHub account. You play both people on one machine, in three terminals. The commands are for macOS, Linux, and WSL.
+
+```bash
+npm install -g @mentix/cli
+```
+
+**Terminal 1: start a relay.**
+
+```bash
+mentix relay
+```
+
+**Terminal 2: Alice signs in with a test identity and starts her daemon.** `MENTIX_HOME` keeps this test identity apart from any real login.
+
+```bash
+export MENTIX_HOME=/tmp/mentix-alice
+mentix login --dev --name alice
+mentix daemon start
+```
+
+**Terminal 3: Alice mentions Bob.** Her agent makes this same call through MCP.
+
+```bash
+mentix mention bob "Can you review the rollout plan before 3pm?"
+```
+
+Terminal 2 shows exactly what will be shared and asks for approval. Type `y`. Terminal 3 prints the session id and the invite link.
+
+**Terminal 3: Bob opens the link.** He has no account.
+
+```bash
+mentix attach "<invite-link>" --name bob
+```
+
+Type a reply and press Enter. It appears in Alice's daemon in terminal 2. Alice answers with `mentix reply <session-id> "..."`.
 
 ## Getting started
 
 Requires Node.js 20 or later.
 
-**1. Run a relay** once, for you and the people you'll invite. Trying it with colleagues on the same network? Follow the [local network quick start](./docs/self-hosting.md#quick-start-on-a-local-network). Everyone then points at it:
+**1. Run a relay** once, for you and the people you'll invite. `mentix relay` on any machine they can reach is enough. Trying it with colleagues on the same network? Follow the [local network quick start](./docs/self-hosting.md#quick-start-on-a-local-network). Everyone then points at it:
 
 ```bash
 export MENTIX_RELAY_URL=wss://relay.example.com/ws
@@ -70,11 +111,22 @@ mcp_servers:
   mentix:
     command: 'npx'
     args: ['-y', '@mentix/mcp-server']
+    env:
+      MENTIX_HISTORY_SOURCE: 'hermes'
 ```
 
-Any harness with a standard stdio MCP client should work the same way. Check its docs for the exact config keys.
+`MENTIX_HISTORY_SOURCE: hermes` shares the recent turns of your Hermes conversation. It needs Node.js 22.13 or later. Leave it out to share only the note your agent writes. Start Hermes with `hermes chat --pass-session-id` so the agent knows its session ID and Mentix shares that exact conversation. Without it, Mentix shares the most recent session.
 
-**4. Mention someone.** Ask your agent to mention a person. The daemon shows a preview of exactly what will be shared and waits for your approval. You then get an invite link to send them.
+Any harness with a standard stdio MCP client should work the same way, without the history option. Check its docs for the exact config keys.
+
+**4. Mention someone.** Ask your agent to mention a person, for example: _"Ask octocat to review this plan, and wait for the answer."_ The daemon shows a preview of exactly what will be shared and waits for your approval. If they are online they get a notification. If not, you get an invite link to send them.
+
+The preview also shows their **access**, like sharing a document:
+
+- `copy` (default): they get their own copy and work on it in their own agent. Their replies reach your agent as comments.
+- `edit`: they work in your session. Your agent may act on their messages, within your harness's approval rules. Grant it only to people you would let use your terminal.
+
+Set your default with `mentix config set access copy` or `edit`. To change it for one mention, type `edit` or `copy` at the approval prompt, or run `mentix approve --access edit`. Your agent cannot choose it.
 
 **5. Receiver: open the link.** No account needed:
 
@@ -83,7 +135,9 @@ npm install -g @mentix/cli
 mentix attach "<invite-link>" --name Bob
 ```
 
-Type a reply and press Enter. The sender sees it in their daemon and can answer with `mentix reply <session-id> "..."`.
+If the receiver has the Mentix MCP server set up too, they can instead tell their own agent: _"Open this Mentix link: mentix://..."_. Their agent brings the shared conversation into their session with `open_mention`, and answers with `reply_to_mention`. Set `MENTIX_RELAY_URL` and `MENTIX_DISPLAY_NAME` in that MCP server's `env`.
+
+Type a reply and press Enter. The sender's agent reads it with `get_replies` and carries on. The sender can also answer by hand with `mentix reply <session-id> "..."`.
 
 ## Documentation
 

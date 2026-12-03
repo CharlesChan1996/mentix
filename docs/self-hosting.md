@@ -7,10 +7,27 @@ Mentix 0.1 does not run a public relay. To mention someone, you and the people y
 ## Requirements
 
 - Node.js 20 or later (22 recommended)
-- pnpm 10
+- pnpm 10, only if you run from source
 - A machine reachable by everyone who will use it: a LAN host, a VPN or Tailscale node, or a server behind a reverse proxy with TLS
 
 ## Run the relay
+
+```bash
+npm install -g @mentix/cli
+mentix relay
+```
+
+The relay listens on `0.0.0.0:8766` and serves WebSocket connections at `/ws`. A health check is available at `/healthz`. Use `--port` to change the port and `--verbose` to log every connection.
+
+To run only the relay, without the CLI:
+
+```bash
+npx @mentix/relay-server
+```
+
+This form logs every request, which suits a server. `MENTIX_RELAY_PORT` and `MENTIX_RELAY_HOST` set the port and the interface.
+
+To run it from source:
 
 ```bash
 git clone https://github.com/CharlesChan1996/mentix.git
@@ -19,8 +36,6 @@ pnpm install
 pnpm build
 pnpm --filter @mentix/relay-server start
 ```
-
-The relay listens on `0.0.0.0:8766` and serves WebSocket connections at `/ws`. A health check is available at `/healthz`.
 
 ## Quick start on a local network
 
@@ -32,7 +47,7 @@ One relay serves the whole network. Nobody else deploys a server.
 
 | Person                                  | Installs                                  | Keeps running                        |
 | --------------------------------------- | ----------------------------------------- | ------------------------------------ |
-| The relay host (one machine)            | This repository                           | The relay                            |
+| The relay host (one machine)            | `@mentix/cli`                             | `mentix relay`                       |
 | Anyone who sends mentions               | `@mentix/cli`, plus the MCP server config | `mentix daemon start`                |
 | Anyone who wants push notifications     | `@mentix/cli`, signed in                  | `mentix daemon start`                |
 | Anyone who only opens links and replies | `@mentix/cli`                             | Nothing. `attach` connects on demand |
@@ -141,14 +156,18 @@ export MENTIX_RELAY_URL=wss://relay.example.com/ws
 
 ## Configuration reference
 
-| Variable                  | Used by                 | Default                        | Purpose                                       |
-| ------------------------- | ----------------------- | ------------------------------ | --------------------------------------------- |
-| `MENTIX_RELAY_PORT`       | relay                   | `8766`                         | Port the relay listens on                     |
-| `MENTIX_RELAY_URL`        | daemon, `attach`        | `ws://127.0.0.1:8766/ws`       | Relay WebSocket URL                           |
-| `MENTIX_DAEMON_PORT`      | daemon, MCP server, CLI | `8765`                         | Local daemon HTTP port                        |
-| `MENTIX_DAEMON_HOST`      | MCP server              | `127.0.0.1`                    | Local daemon host                             |
-| `MENTIX_GITHUB_CLIENT_ID` | `login`                 | the project's public OAuth App | Override to use your own GitHub OAuth App     |
-| `MENTIX_HARNESS_SOURCE`   | daemon                  | `hermes-agent`                 | Label for the calling harness (informational) |
+| Variable                  | Used by                      | Default                        | Purpose                                                             |
+| ------------------------- | ---------------------------- | ------------------------------ | ------------------------------------------------------------------- |
+| `MENTIX_RELAY_PORT`       | relay                        | `8766`                         | Port the relay listens on                                           |
+| `MENTIX_RELAY_HOST`       | relay                        | `0.0.0.0`                      | Interface the relay binds                                           |
+| `MENTIX_RELAY_URL`        | daemon, `attach`, MCP server | `ws://127.0.0.1:8766/ws`       | Relay WebSocket URL                                                 |
+| `MENTIX_DAEMON_PORT`      | daemon, MCP server, CLI      | `8765`                         | Local daemon HTTP port                                              |
+| `MENTIX_DAEMON_HOST`      | MCP server                   | `127.0.0.1`                    | Local daemon host                                                   |
+| `MENTIX_HOME`             | `login`, daemon              | the OS config folder           | Where the identity is stored                                        |
+| `MENTIX_HISTORY_SOURCE`   | MCP server                   | not set                        | `hermes` shares the Hermes conversation. Unset shares the note only |
+| `MENTIX_DISPLAY_NAME`     | MCP server                   | `Guest`                        | Name a receiver's agent signs replies with                          |
+| `MENTIX_GITHUB_CLIENT_ID` | `login`                      | the project's public OAuth App | Override to use your own GitHub OAuth App                           |
+| `MENTIX_HARNESS_SOURCE`   | daemon                       | `hermes-agent`                 | Label for the calling harness (informational)                       |
 
 ## Using your own GitHub OAuth App
 

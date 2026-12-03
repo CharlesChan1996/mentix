@@ -1,6 +1,6 @@
 {
   "name": "@mentix/mcp-server",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MCP server that exposes the mention_user tool to AI agent harnesses.",
   "keywords": [
     "mentix",
@@ -42,7 +42,8 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "start": "node dist/index.js"
+    "start": "node dist/index.js",
+    "test": "node --test dist/*.test.js"
   },
   "dependencies": {
     "@mentix/common": "workspace:*",

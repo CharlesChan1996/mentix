@@ -22,11 +22,18 @@ What Mentix does today:
 - **Sanitization at two hops.** API keys, tokens, private keys, and home-directory paths are redacted on the sender's machine and again on the relay. This is regex-based and catches common formats. It is not a guarantee: review the preview before approving.
 - **Signed messages.** Each client generates an Ed25519 key pair at login. The relay verifies the signature on every mention against the key the client registered.
 - **Short-lived invite links.** Invite tokens expire after 30 minutes.
-- **Replies are data only.** A reply is appended as text. It never triggers a tool call on the other side.
+- **Replies are data only.** A reply is appended as text and never runs anything by itself. The sender's agent sees a reply only when it calls `get_replies`, and the reply is labeled as written by another person.
+- **Copy access by default.** A receiver gets their own copy, and their replies are labeled as comments. Edit access, which lets the sender's agent act on a receiver's messages, is granted only by the sender: in their settings or at approval, never by the agent.
+- **Conversation history is opt-in.** The MCP server reads a harness conversation only when `MENTIX_HISTORY_SOURCE` is set. It opens the database read-only and skips tool calls and tool output.
 
-Known limitations in 0.1:
+Known limitations in 0.2:
 
 - **The relay does not yet verify GitHub tokens.** It trusts the username a client reports when it connects. Signatures prevent impersonation of an already-connected user's messages, but they do not prove who that user is. Until this is fixed, run a relay only on a network you trust, with people you trust. This is the top item on the roadmap.
 - **No end-to-end encryption.** The relay reads plaintext so it can run the second sanitization pass. Whoever runs the relay can read shared content.
 - **In-memory storage.** Sessions and invites are lost when the relay restarts.
+- **Edit access means someone else can direct your agent.** With edit access, your agent may carry out the receiver's requests, including tool calls on your machine, as far as your harness's approval rules allow. Grant it only to people you would let use your terminal, and keep those approval prompts on.
+- **An agent with shell access can approve its own mentions.** It could run `mentix approve` itself, with any access level. Keep your harness's approval prompts for shell commands on.
+- **A receiver's agent replies without a preview.** `reply_to_mention` sends what the receiver's agent writes. The tool tells the agent to show the text to its user first, and the text is sanitized, but nothing enforces that.
+- **Replies reach your agent.** A reply read through `get_replies` becomes part of your agent's context, so a reply is a possible prompt-injection channel. Mentix labels replies as untrusted, but it cannot stop an agent from following one. Invite only people you trust, and keep your harness's approval prompts for commands and file changes turned on.
+- **Hermes session selection can be a guess.** When the agent does not pass its session ID (Hermes provides it with `hermes chat --pass-session-id`), Mentix takes the session with the most recent message. An agent can also pass the ID of a different session. The preview names the session either way: check it before you approve.
 - **Invite links are bearer tokens.** Anyone with a valid link can view the shared slice and reply until it expires. Share links only through channels you trust.

@@ -23,16 +23,16 @@ pnpm build
 pnpm test
 ```
 
-To run the full loop locally, see [`docs/self-hosting.md`](./docs/self-hosting.md). `mentix login --dev` skips GitHub OAuth for local testing.
+To run the full loop locally, follow [Try it in two minutes](./README.md#try-it-in-two-minutes) with `node packages/cli/dist/bin.js` in place of `mentix`. `mentix login --dev` skips GitHub OAuth for local testing.
 
 ## Repository layout
 
-| Package                 | Purpose                                                                              |
-| ----------------------- | ------------------------------------------------------------------------------------ |
-| `packages/common`       | Wire types, sanitizer, context slicer, Ed25519 signing. No I/O.                      |
-| `packages/mcp-server`   | The `mention_user` MCP tool (stdio). A thin adapter that forwards to the daemon.     |
-| `packages/cli`          | The `mentix` CLI and the local daemon. Owns the human preview step.                  |
-| `packages/relay-server` | The relay: routing, invite links, reply delivery. Self-hosted, not published to npm. |
+| Package                 | Purpose                                                                          |
+| ----------------------- | -------------------------------------------------------------------------------- |
+| `packages/common`       | Wire types, sanitizer, context slicer, Ed25519 signing. No I/O.                  |
+| `packages/mcp-server`   | The `mention_user` MCP tool (stdio). A thin adapter that forwards to the daemon. |
+| `packages/cli`          | The `mentix` CLI and the local daemon. Owns the human preview step.              |
+| `packages/relay-server` | The relay: routing, invite links, reply delivery. `mentix relay` runs it.        |
 
 ## Before you open a pull request
 
@@ -57,7 +57,8 @@ These are deliberate and protect the people on both ends of a mention. A change 
 1. Nothing is shared until the sender has seen a preview and approved it.
 2. Sharing is scoped by default. Full history only when the sender explicitly asks.
 3. Content is sanitized on the sender's machine and again on the relay.
-4. A reply is appended text. It never triggers a tool call or any action on the other side.
+4. A reply is appended text that never runs anything by itself. An agent sees it only through `get_replies`, labeled with the sender's chosen access level.
+5. Only a person grants edit access. The agent can never request it through a tool.
 
 Details are in [`docs/architecture.md`](./docs/architecture.md#design-invariants).
 

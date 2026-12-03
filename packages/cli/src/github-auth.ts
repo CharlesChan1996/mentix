@@ -4,9 +4,7 @@
 // authenticates via GitHub OAuth (Device Flow); the RECEIVER does not need
 // any of this to view an invite. `--dev` mode exists so the whole flow can
 // be exercised locally without a GitHub account.
-import Conf from 'conf';
-
-const config = new Conf({ projectName: 'mentix' });
+import { config } from './config-store.js';
 
 export interface StoredCredentials {
   user_id: string;

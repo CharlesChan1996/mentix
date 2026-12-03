@@ -1,7 +1,7 @@
 {
   "name": "mentix-monorepo",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "@mention a teammate from inside your AI agent session. They get notified and see the shared context.",
   "license": "MIT",
   "author": "Rongquan Chen (https://github.com/CharlesChan1996)",

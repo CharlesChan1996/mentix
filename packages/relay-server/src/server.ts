@@ -4,7 +4,7 @@
 // CAN read plaintext (no E2EE) so it can run its own sanitizer pass as a
 // second, independent check on top of whatever the sender's daemon already
 // did — never trust a single layer for secret redaction.
-import Fastify from 'fastify';
+import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyWebsocket from '@fastify/websocket';
 import {
   sanitizeContext,
@@ -17,6 +17,8 @@ import {
   type SessionAttachPayload,
   type SessionTraceStreamPayload,
   type SessionReplyPayload,
+  type SessionMessage,
+  type AccessLevel,
 } from '@mentix/common';
 import {
   registerClient,
@@ -33,10 +35,23 @@ import {
   type StoredSession,
 } from './store.js';
 
-const PORT = Number(process.env.MENTIX_RELAY_PORT ?? 8766);
+export interface RelayOptions {
+  /** Port to listen on. Defaults to 8766. */
+  port?: number;
+  /** Interface to bind. Defaults to 0.0.0.0 so other machines can connect. */
+  host?: string;
+  /** Fastify request and event logging. Defaults to true. */
+  logger?: boolean;
+}
 
-const app = Fastify({ logger: true });
-await app.register(fastifyWebsocket);
+export interface RelayHandle {
+  port: number;
+  host: string;
+  close: () => Promise<void>;
+}
+
+// Set by startRelay(). The message handlers below only run after that.
+let app!: FastifyInstance;
 
 type Socket = { send: (data: string) => void };
 
@@ -47,7 +62,7 @@ const socketIdentity = new WeakMap<object, { username: string; public_key: strin
 // the viewer_socket reference is cleared from the session on disconnect.
 const socketInviteToken = new WeakMap<object, string>();
 
-app.register(async (fastify) => {
+async function wsRoutes(fastify: FastifyInstance): Promise<void> {
   fastify.get('/ws', { websocket: true }, (socket) => {
     socket.on('message', (raw: Buffer) => {
       let msg: WSMessage;
@@ -73,7 +88,7 @@ app.register(async (fastify) => {
       }
     });
   });
-});
+}
 
 function handleMessage(socket: Socket, msg: WSMessage): void {
   switch (msg.type) {
@@ -142,12 +157,10 @@ function handleMentionSend(socket: Socket, msg: WSMessage): void {
   }
 
   // Second-pass sanitization, independent of whatever the client already did.
-  const { cleaned: safeMessage } = sanitizeContext(payload.context_prompt);
-  const slice = [
-    { id: 'turn-0', role: 'user' as const, content: safeMessage, timestamp: Date.now() },
-  ];
+  const { cleaned: safeMessage } = sanitizeContext(payload.context_prompt ?? '');
+  const { slice, note } = buildSlice(payload, safeMessage);
 
-  const stored = createSessionInvite(identity.username, payload, slice);
+  const stored = createSessionInvite(identity.username, payload, slice, note);
 
   const pushPayload: MentionPushPayload = {
     mention_id: `mention_${Date.now()}`,
@@ -157,6 +170,7 @@ function handleMentionSend(socket: Socket, msg: WSMessage): void {
     context_prompt: safeMessage,
     harness_source: payload.harness_source,
     share_mode: payload.share_policy.mode,
+    access: stored.access,
     invite_link: `mentix://attach?token=${stored.invite_token}`,
     invite_token_expires_at: stored.invite_token_expires_at,
     created_at: Date.now(),
@@ -176,6 +190,48 @@ function handleMentionSend(socket: Socket, msg: WSMessage): void {
   }
 
   send(socket, 'MENTION_PUSH', pushPayload); // echo back to the sender with the real invite link
+}
+
+/** The first thing a receiver sees: who mentioned them, and what they may do. */
+function attachHeader(session: StoredSession): string {
+  const owner = session.owner_username;
+  const intro = session.note
+    ? `${owner} mentioned you: ${session.note}`
+    : `${owner} mentioned you.`;
+  const access =
+    session.access === 'edit'
+      ? `Access: edit. ${owner} lets you work in their session. Their agent can act on your replies.`
+      : `Access: copy. This is your own copy. Your replies reach ${owner} as comments.`;
+  return `${intro}\n${access}`;
+}
+
+const MAX_SLICE_MESSAGES = 200;
+const MAX_SLICE_MESSAGE_CHARS = 20000;
+const SLICE_ROLES = new Set<SessionMessage['role']>(['system', 'user', 'assistant', 'tool']);
+
+/**
+ * Builds the stored slice from an approved mention. Each message is checked
+ * and sanitized again here. Without a slice, the note itself is the share.
+ */
+function buildSlice(
+  payload: MentionSendPayload,
+  safeNote: string
+): { slice: SessionMessage[]; note?: string } {
+  const incoming = Array.isArray(payload.context_slice) ? payload.context_slice : [];
+  const slice = incoming
+    .filter((m) => m && typeof m.content === 'string' && SLICE_ROLES.has(m.role))
+    .slice(-MAX_SLICE_MESSAGES)
+    .map((m, i) => ({
+      id: typeof m.id === 'string' ? m.id : `turn-${i}`,
+      role: m.role,
+      content: sanitizeContext(m.content.slice(0, MAX_SLICE_MESSAGE_CHARS)).cleaned,
+      timestamp: typeof m.timestamp === 'number' ? m.timestamp : Date.now(),
+    }));
+
+  if (slice.length === 0) {
+    return { slice: [{ id: 'turn-0', role: 'user', content: safeNote, timestamp: Date.now() }] };
+  }
+  return { slice, note: safeNote || undefined };
 }
 
 function handleSessionAttach(socket: Socket, payload: SessionAttachPayload): void {
@@ -201,10 +257,18 @@ function handleSessionAttach(socket: Socket, payload: SessionAttachPayload): voi
   setViewerSocket(payload.invite_token, socket);
   socketInviteToken.set(socket, payload.invite_token);
 
+  send<SessionTraceStreamPayload>(socket, 'SESSION_TRACE_STREAM', {
+    session_id: session.session_id,
+    author: session.owner_username,
+    role: 'system',
+    delta_content: attachHeader(session),
+    access: session.access,
+  });
+
   for (const message of session.slice) {
     send<SessionTraceStreamPayload>(socket, 'SESSION_TRACE_STREAM', {
       session_id: session.session_id,
-      author: session.owner_username,
+      author: message.author ?? session.owner_username,
       role: message.role,
       delta_content: message.content,
     });
@@ -213,54 +277,92 @@ function handleSessionAttach(socket: Socket, payload: SessionAttachPayload): voi
 
 function handleSessionReply(socket: Socket, msg: WSMessage): void {
   const payload = msg.payload as SessionReplyPayload;
-  const { cleaned: safeContent } = sanitizeContext(payload.content);
-
-  let session: StoredSession | undefined;
-  let forwardTarget: Socket | undefined;
 
   if (payload.invite_token) {
-    // The unauthenticated receiver is replying.
-    session = getSessionByInviteToken(payload.invite_token);
-    if (!session) {
-      app.log.warn(`rejected SESSION_REPLY: invalid or expired invite_token`);
-      return;
+    // The receiver is replying. The invite token is their credential.
+    const result = replyAsViewer(
+      payload.invite_token,
+      payload.author_display_name,
+      payload.content
+    );
+    if (!result.ok) {
+      app.log.warn(`rejected SESSION_REPLY: ${result.error}`);
     }
-    const ownerClient = getClient(session.owner_username);
-    forwardTarget = ownerClient?.socket;
-  } else {
-    // The authenticated owner is replying — require a valid identity, same
-    // as MENTION_SEND, so a reply cannot be spoofed as the session owner.
-    const identity = socketIdentity.get(socket);
-    if (!identity) {
-      app.log.warn('rejected SESSION_REPLY: unauthenticated sender with no invite_token');
-      return;
-    }
-    session = getSessionBySessionId(payload.session_id);
-    if (!session || session.owner_username !== identity.username) {
-      app.log.warn(
-        `rejected SESSION_REPLY: ${identity.username} does not own session ${payload.session_id}`
-      );
-      return;
-    }
-    forwardTarget = session.viewer_socket;
+    return;
   }
 
+  // The authenticated owner is replying — require a valid identity, same
+  // as MENTION_SEND, so a reply cannot be spoofed as the session owner.
+  const identity = socketIdentity.get(socket);
+  if (!identity) {
+    app.log.warn('rejected SESSION_REPLY: unauthenticated sender with no invite_token');
+    return;
+  }
+  const session = getSessionBySessionId(payload.session_id);
+  if (!session || session.owner_username !== identity.username) {
+    app.log.warn(
+      `rejected SESSION_REPLY: ${identity.username} does not own session ${payload.session_id}`
+    );
+    return;
+  }
+  if (typeof payload.content !== 'string' || payload.content.trim().length === 0) {
+    return;
+  }
+  deliverReply(session, identity.username, payload.content, session.viewer_socket);
+}
+
+type ReplyResult = { ok: true; session_id: string } | { ok: false; status: number; error: string };
+
+/** A reply from whoever holds the invite link, over WebSocket or HTTP. */
+function replyAsViewer(token: string, author: unknown, content: unknown): ReplyResult {
+  const session = getSessionByInviteToken(token);
+  if (!session) {
+    return { ok: false, status: 404, error: 'This invite link is invalid or has expired.' };
+  }
+  if (typeof content !== 'string' || content.trim().length === 0) {
+    return { ok: false, status: 400, error: 'The reply is empty.' };
+  }
+  const ownerSocket = getClient(session.owner_username)?.socket;
+  deliverReply(session, cleanName(author), content, ownerSocket, session.access);
+  return { ok: true, session_id: session.session_id };
+}
+
+function cleanName(value: unknown): string {
+  const name = typeof value === 'string' ? value.trim().slice(0, 64) : '';
+  return name.length > 0 ? sanitizeContext(name).cleaned : 'Guest';
+}
+
+const MAX_REPLY_CHARS = 20000;
+
+/** Sanitizes a reply, keeps it in the session, and pushes it to the other side. */
+function deliverReply(
+  session: StoredSession,
+  author: string,
+  content: string,
+  target: Socket | undefined,
+  access?: AccessLevel
+): void {
+  const { cleaned: safeContent } = sanitizeContext(content.slice(0, MAX_REPLY_CHARS));
+  const createdAt = Date.now();
+
   appendMessage(session, {
-    id: `reply-${Date.now()}`,
+    id: `reply-${createdAt}`,
     role: 'user',
+    author,
     content: safeContent,
-    timestamp: payload.created_at,
+    timestamp: createdAt,
   });
 
   const pushPayload: SessionReplyPayload = {
     session_id: session.session_id,
-    author_display_name: payload.author_display_name,
+    author_display_name: author,
     content: safeContent,
-    created_at: payload.created_at,
+    created_at: createdAt,
+    ...(access ? { access } : {}),
   };
 
-  if (forwardTarget) {
-    send(forwardTarget, 'SESSION_REPLY_PUSH', pushPayload);
+  if (target) {
+    send(target, 'SESSION_REPLY_PUSH', pushPayload);
   } else {
     app.log.info(
       `reply on session ${session.session_id} stored but the other party is not connected right now`
@@ -273,14 +375,65 @@ function send<T>(socket: Socket, type: WSMessage['type'], payload: T): void {
   socket.send(JSON.stringify(message));
 }
 
-app.get('/healthz', async () => ({ status: 'ok' }));
+/** Starts a relay and resolves once it is listening. */
+export async function startRelay(options: RelayOptions = {}): Promise<RelayHandle> {
+  const port = options.port ?? 8766;
+  const host = options.host ?? '0.0.0.0';
 
-app
-  .listen({ port: PORT, host: '0.0.0.0' })
-  .then(() => {
-    app.log.info(`Mentix relay server listening on :${PORT}`);
-  })
-  .catch((err) => {
-    app.log.error(err);
-    process.exit(1);
+  app = Fastify({ logger: options.logger ?? true });
+  await app.register(fastifyWebsocket);
+  await app.register(wsRoutes);
+  app.get('/healthz', async () => ({ status: 'ok' }));
+
+  // Receiver-side HTTP API for the open_mention and reply_to_mention MCP
+  // tools. The invite token is the credential, as on the WebSocket.
+  app.post('/invite/open', async (request, reply) => {
+    const body = (request.body ?? {}) as { invite_token?: unknown };
+    const session =
+      typeof body.invite_token === 'string'
+        ? getSessionByInviteToken(body.invite_token)
+        : undefined;
+    if (!session) {
+      return reply.code(404).send({ error: 'This invite link is invalid or has expired.' });
+    }
+    return {
+      session_id: session.session_id,
+      owner: session.owner_username,
+      access: session.access,
+      note: session.note ?? null,
+      expires_at: session.invite_token_expires_at,
+      messages: session.slice.map((m) => ({
+        role: m.role,
+        author: m.author ?? session.owner_username,
+        content: m.content,
+        timestamp: m.timestamp,
+      })),
+    };
   });
+
+  app.post('/invite/reply', async (request, reply) => {
+    const body = (request.body ?? {}) as {
+      invite_token?: unknown;
+      author?: unknown;
+      content?: unknown;
+    };
+    if (typeof body.invite_token !== 'string') {
+      return reply.code(400).send({ error: 'invite_token is required' });
+    }
+    const result = replyAsViewer(body.invite_token, body.author, body.content);
+    if (!result.ok) {
+      return reply.code(result.status).send({ error: result.error });
+    }
+    return { sent: true, session_id: result.session_id };
+  });
+
+  await app.listen({ port, host });
+  const instance = app;
+  return {
+    port,
+    host,
+    close: async () => {
+      await instance.close();
+    },
+  };
+}

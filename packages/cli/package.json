@@ -1,6 +1,6 @@
 {
   "name": "@mentix/cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The mentix CLI and local daemon. @mention a teammate from inside your AI agent session; they get notified and see the shared context.",
   "keywords": [
     "mentix",
@@ -44,6 +44,7 @@
   },
   "dependencies": {
     "@mentix/common": "workspace:*",
+    "@mentix/relay-server": "workspace:*",
     "commander": "^12.1.0",
     "ws": "^8.18.0",
     "node-notifier": "^10.0.1",

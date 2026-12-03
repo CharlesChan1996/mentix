@@ -1,6 +1,6 @@
 # Releasing
 
-Maintainer notes for publishing a new version. `@mentix/common`, `@mentix/mcp-server`, and `@mentix/cli` are published to npm. `@mentix/relay-server` is private and distributed as source.
+Maintainer notes for publishing a new version. All four packages are published to npm. `@mentix/cli` depends on `@mentix/relay-server`, so always publish them together.
 
 ## Checklist
 

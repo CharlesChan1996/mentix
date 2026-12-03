@@ -4,7 +4,7 @@
 // real multi-user deployment, replace with a persisted store (SQLite or
 // Postgres) — this file is intentionally the single place that would need
 // to change; nothing else in the relay should reach around it.
-import type { MentionSendPayload, SessionMessage } from '@mentix/common';
+import type { AccessLevel, MentionSendPayload, SessionMessage } from '@mentix/common';
 
 export interface ConnectedClient {
   user_id: string;
@@ -17,6 +17,10 @@ export interface StoredSession {
   session_id: string;
   owner_username: string;
   slice: SessionMessage[];
+  /** The sender's note, when it is shown apart from a conversation slice. */
+  note?: string;
+  /** What the receiver may do. See docs/architecture.md, "Access". */
+  access: AccessLevel;
   invite_token: string;
   invite_token_expires_at: number;
   viewed_by: Set<string>;
@@ -59,13 +63,16 @@ const INVITE_TTL_MS = 30 * 60 * 1000;
 export function createSessionInvite(
   ownerUsername: string,
   payload: MentionSendPayload,
-  slice: SessionMessage[]
+  slice: SessionMessage[],
+  note?: string
 ): StoredSession {
   const invite_token = `inv_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
   const stored: StoredSession = {
     session_id: payload.session_id,
     owner_username: ownerUsername,
     slice,
+    note,
+    access: payload.access === 'edit' ? 'edit' : 'copy',
     invite_token,
     invite_token_expires_at: Date.now() + INVITE_TTL_MS,
     viewed_by: new Set(),

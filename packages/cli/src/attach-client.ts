@@ -101,10 +101,14 @@ export function attachToSession(
     function startInteractiveLoop(): void {
       loopStarted = true;
       if (options.nonInteractiveReply !== undefined) {
-        sendReply(options.nonInteractiveReply);
-        console.log(`[mentix] reply sent: ${options.nonInteractiveReply}`);
-        // Give the relay a moment to deliver it before closing.
-        setTimeout(() => ws.close(), 1000);
+        const reply = options.nonInteractiveReply;
+        // Let the rest of the shared messages print first.
+        setTimeout(() => {
+          sendReply(reply);
+          console.log(`[mentix] reply sent: ${reply}`);
+          // Give the relay a moment to deliver it before closing.
+          setTimeout(() => ws.close(), 1000);
+        }, 300);
         return;
       }
 
@@ -148,7 +152,7 @@ export function attachToSession(
 
       if (msg.type === 'SESSION_TRACE_STREAM') {
         const trace = msg.payload as SessionTraceStreamPayload;
-        console.log(`[${trace.author} · ${trace.role}] ${trace.delta_content}`);
+        console.log(formatTrace(trace));
       } else if (msg.type === 'SESSION_REPLY_PUSH') {
         const reply = msg.payload as SessionReplyPayload;
         console.log(`[${reply.author_display_name}] ${reply.content}`);
@@ -182,4 +186,18 @@ export function attachToSession(
       reject(err);
     });
   });
+}
+
+/** One line per shared message: the sender, their agent, or a notice. */
+function formatTrace(trace: SessionTraceStreamPayload): string {
+  if (trace.role === 'system') {
+    return `\n${trace.delta_content}\n`;
+  }
+  const who =
+    trace.role === 'assistant'
+      ? `${trace.author}'s agent`
+      : trace.role === 'tool'
+        ? 'tool'
+        : trace.author;
+  return `[${who}] ${trace.delta_content}`;
 }

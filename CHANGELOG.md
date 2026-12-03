@@ -6,6 +6,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-03
+
+### Added
+
+- Mentions from Hermes Agent carry the real conversation. Set `MENTIX_HISTORY_SOURCE=hermes` in the MCP server config. The recent turns are read from Hermes's session database, read-only, and go through the same scoping, sanitizing, and preview as before.
+- Access levels for a mention, like sharing permissions on a document. `copy` (the default) gives the receiver their own copy, and their replies are comments. `edit` lets them work in the sender's session, and the sender's agent may act on their messages. Set the default with `mentix config set access`, and change it per mention at approval. The agent cannot choose it.
+- `open_mention` and `reply_to_mention` MCP tools for receivers. Give your agent a `mentix://` link and it brings the shared conversation into your own session. The relay serves them over a new HTTP API, `POST /invite/open` and `POST /invite/reply`.
+- `mention_user` takes an optional `harness_session_id`. With `hermes chat --pass-session-id`, the agent knows its session ID and Mentix shares that exact session instead of the most recent one.
+- `get_replies` MCP tool. The agent reads the replies to its mentions and can continue the work. It can wait up to 60 seconds for a reply to arrive.
+- `mentix relay` starts a relay on the current machine. The relay is now published to npm as `@mentix/relay-server`, and `npx @mentix/relay-server` runs it on its own.
+- `mentix mention <contact> <message>` sends a mention by hand, without an agent. It goes through the same preview step.
+- `mentix login --dev --name <name>` sets the name of a test identity.
+- `MENTIX_HOME` stores the identity in a separate folder.
+- `mentix approve` with no id approves the only pending mention, and shows its preview first.
+- A two-minute walkthrough on one machine in the README.
+
+### Changed
+
+- `mention_user` no longer requires `session_id`. When it is left out, one is created and returned.
+- A receiver sees the sender's note first, then the shared conversation, labeled by who wrote each message.
+- The daemon's approval prompt shows the shared messages as plain text instead of JSON.
+- The note at the top of a shared slice is now in English.
+- Messages longer than 4,000 characters are cut in the share, and the cut is marked.
+
+### Fixed
+
+- The sanitizer now catches `sk-proj-`, `sk-ant-`, and other current API key formats, and GitHub fine-grained tokens (`github_pat_`). Words such as `task-management` are left alone.
+- Approving a mention that was already approved from another terminal no longer crashes the daemon.
+- `mentix attach --reply` printed "reply sent" before the shared messages.
+- A receiver's replies were shown under the sender's name when the session was opened again. Each message now keeps its author.
+
+### Security
+
+- Replies can now reach the sender's agent, and with edit access the agent may act on them. An agent sees a reply only when it calls `get_replies`, and the reply is marked as written by another person. See the updated design invariants in `docs/architecture.md`.
+
 ## [0.1.0] - 2026-12-03
 
 First public release.
@@ -28,5 +63,6 @@ First public release.
 - Relay storage is in memory.
 - A mention carries the message text passed to the tool, not the harness's full session history.
 
-[Unreleased]: https://github.com/CharlesChan1996/mentix/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/CharlesChan1996/mentix/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/CharlesChan1996/mentix/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/CharlesChan1996/mentix/releases/tag/v0.1.0

@@ -6,7 +6,7 @@
 // confirmation (see packages/cli/src/daemon.ts).
 import type { SessionMessage, SharePolicy } from './types.js';
 
-const SLICE_NOTICE_ZH = '[这是发送者分享的部分上下文片段，更早的历史和系统提示未包含。]';
+const SLICE_NOTICE = '[Partial context. Older turns and the system prompt are not shown.]';
 
 export function buildScopedContextSlice(
   fullHistory: SessionMessage[],
@@ -29,7 +29,7 @@ export function buildScopedContextSlice(
     {
       id: 'slice-notice',
       role: 'system',
-      content: SLICE_NOTICE_ZH,
+      content: SLICE_NOTICE,
       timestamp: Date.now(),
     },
     ...systemMessages,

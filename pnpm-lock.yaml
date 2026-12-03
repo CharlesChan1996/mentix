@@ -32,6 +32,9 @@ importers:
       '@mentix/common':
         specifier: workspace:*
         version: link:../common
+      '@mentix/relay-server':
+        specifier: workspace:*
+        version: link:../relay-server
       commander:
         specifier: ^12.1.0
         version: 12.1.0

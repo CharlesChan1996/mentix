@@ -122,7 +122,7 @@ export class RelayClient {
         device_id: deviceId(),
         platform: process.platform,
         client_type: 'cli_daemon',
-        client_version: '0.1.0',
+        client_version: '0.2.0',
       },
     };
   }

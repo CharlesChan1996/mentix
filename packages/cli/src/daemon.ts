@@ -6,34 +6,39 @@
 //   3. The human preview-confirmation step (docs/architecture.md) — this is
 //      the one place in the whole system that must never be skipped.
 //   4. The persistent WebSocket connection to the relay.
+//   5. An inbox of incoming replies, which the agent reads through
+//      get_replies (GET /replies).
 //
-// Scope note: the daemon shares the single `message` string the calling
-// agent passes to `mention_user`, treated as one turn. It does not read a
-// harness's own session transcript. The slicing and sanitizing pipeline in
-// @mentix/common already works on multi-message histories; feeding it a
-// real transcript is future work (see docs/architecture.md, "Roadmap").
+// History: when the MCP server reads the harness conversation (see
+// MENTIX_HISTORY_SOURCE), it sends that history with the request and the
+// daemon slices it. Otherwise the share is the agent's note alone.
 import http from 'node:http';
 import readline from 'node:readline';
 import {
   sanitizeContext,
+  sanitizeMessages,
   buildScopedContextSlice,
   type SharePolicy,
   type SessionMessage,
   type MentionSendPayload,
+  type SessionReplyPayload,
+  parseAccess,
+  type AccessLevel,
 } from '@mentix/common';
 import { getStoredCredentials } from './github-auth.js';
+import { getDefaultAccess } from './settings.js';
 import { RelayClient } from './relay-client.js';
 import { notify } from './notifier.js';
 
 const DAEMON_PORT = Number(process.env.MENTIX_DAEMON_PORT ?? 8765);
 const RELAY_URL = process.env.MENTIX_RELAY_URL ?? 'ws://127.0.0.1:8766/ws';
 
-interface PendingMention {
-  id: string;
-  request: MentionRequestBody;
-  slice: SessionMessage[];
-  createdAt: number;
-}
+/** Longest message shared as-is. Longer ones are cut, and the cut is visible. */
+const MAX_MESSAGE_CHARS = 4000;
+/** Upper bound on the number of messages in a "full" share. */
+const MAX_FULL_MESSAGES = 100;
+/** Longest a get_replies call may wait. Agent harnesses time tool calls out. */
+const MAX_REPLY_WAIT_SECONDS = 60;
 
 interface MentionRequestBody {
   contact_hint: string;
@@ -41,9 +46,38 @@ interface MentionRequestBody {
   session_id: string;
   share_mode: 'scoped' | 'full';
   last_n_turns: number;
+  /** The harness conversation, oldest first. Optional. */
+  history?: SessionMessage[];
+  /** Where the history came from, shown in the preview. For example "hermes". */
+  history_source?: string;
+  /** Requested access. Only the CLI sends it. Otherwise the user's setting applies. */
+  access?: AccessLevel;
+}
+
+interface PendingMention {
+  id: string;
+  request: MentionRequestBody;
+  slice: SessionMessage[];
+  /** True when the slice comes from the harness history, not just the note. */
+  hasHistory: boolean;
+  /** Shown in the preview. The human can still change it at approval. */
+  access: AccessLevel;
+  createdAt: number;
+}
+
+interface InboxReply {
+  author: string;
+  content: string;
+  created_at: number;
+  /** The access of the invite link the reply came through. */
+  access: AccessLevel;
 }
 
 const pendingMentions = new Map<string, PendingMention>();
+// Replies the agent has not read yet, keyed by session_id.
+const inbox = new Map<string, InboxReply[]>();
+// get_replies calls waiting for a reply, keyed by session_id.
+const replyWaiters = new Map<string, Set<() => void>>();
 // Tracks which relay connection to use for /reply requests, set once startDaemon runs.
 let activeRelay: RelayClient | undefined;
 
@@ -68,18 +102,26 @@ export function startDaemon(): void {
     });
     console.log(`\n[mentix] ${push.sender_display_name} invited you to session ${push.session_id}`);
     console.log(`  ${push.context_prompt}`);
-    console.log(`  Join with: mentix attach ${push.invite_link}\n`);
+    console.log(
+      push.access === 'edit'
+        ? '  Access: edit. You can work in their session.'
+        : '  Access: copy. You get your own copy.'
+    );
+    console.log(`  Join with: mentix attach ${push.invite_link}`);
+    console.log('  Or ask your agent to open the link (open_mention).\n');
   });
 
   relay.onReplyReceived((reply) => {
+    recordReply(reply);
     notify({
       title: `Mentix: ${reply.author_display_name} replied`,
       message: reply.content,
     });
     console.log(
-      `\n[mentix] ${reply.author_display_name} replied on session ${reply.session_id}: ${reply.content}`
+      `\n[mentix] ${reply.author_display_name} replied on session ${reply.session_id} (${reply.access === 'edit' ? 'edit' : 'copy'}): ${reply.content}`
     );
-    console.log(`  Reply with: mentix reply ${reply.session_id} "<your message>"\n`);
+    console.log(`  Reply with: mentix reply ${reply.session_id} "<your message>"`);
+    console.log('  Your agent can read it with get_replies.\n');
   });
 
   const server = http.createServer((req, res) => {
@@ -89,11 +131,19 @@ export function startDaemon(): void {
     }
     if (req.method === 'POST' && req.url?.startsWith('/approve/')) {
       const id = decodeURIComponent(req.url.split('/approve/')[1] ?? '');
-      handleApprove(id, res, relay);
+      handleApprove(id, req, res, relay);
       return;
     }
     if (req.method === 'POST' && req.url === '/reply') {
       handleReplyRequest(req, res);
+      return;
+    }
+    if (req.method === 'GET' && req.url === '/pending') {
+      handlePendingList(res);
+      return;
+    }
+    if (req.method === 'GET' && req.url?.startsWith('/replies')) {
+      handleRepliesRequest(req, res);
       return;
     }
     res.statusCode = 404;
@@ -102,8 +152,22 @@ export function startDaemon(): void {
 
   server.listen(DAEMON_PORT, '127.0.0.1', () => {
     console.log(`[mentix] daemon listening on http://127.0.0.1:${DAEMON_PORT}`);
-    console.log('[mentix] waiting for mention_user tool calls from your AI harness...');
+    console.log('[mentix] waiting for mentions from your agent or from `mentix mention`...');
   });
+}
+
+function handlePendingList(res: http.ServerResponse): void {
+  const pending = [...pendingMentions.values()].map((p) => ({
+    mention_id: p.id,
+    contact_hint: p.request.contact_hint,
+    session_id: p.request.session_id,
+    created_at: p.createdAt,
+    access: p.access,
+    history_source: p.request.history_source,
+    preview: p.slice,
+  }));
+  res.statusCode = 200;
+  res.end(JSON.stringify({ pending }));
 }
 
 function handleReplyRequest(req: http.IncomingMessage, res: http.ServerResponse): void {
@@ -132,6 +196,102 @@ function handleReplyRequest(req: http.IncomingMessage, res: http.ServerResponse)
   });
 }
 
+// --- Replies inbox (read by the agent through get_replies) ---
+
+function recordReply(reply: SessionReplyPayload): void {
+  const list = inbox.get(reply.session_id) ?? [];
+  list.push({
+    author: reply.author_display_name,
+    content: reply.content,
+    created_at: reply.created_at,
+    // Anything the relay did not mark as edit is treated as a comment.
+    access: reply.access === 'edit' ? 'edit' : 'copy',
+  });
+  inbox.set(reply.session_id, list);
+
+  const waiters = replyWaiters.get(reply.session_id);
+  replyWaiters.delete(reply.session_id);
+  waiters?.forEach((wake) => wake());
+}
+
+/** Returns the unread replies for a session. Each reply is returned once. */
+function takeReplies(sessionId: string): InboxReply[] {
+  const list = inbox.get(sessionId) ?? [];
+  inbox.delete(sessionId);
+  return list;
+}
+
+function handleRepliesRequest(req: http.IncomingMessage, res: http.ServerResponse): void {
+  const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+  const sessionId = url.searchParams.get('session_id');
+  if (!sessionId) {
+    res.statusCode = 400;
+    res.end(JSON.stringify({ error: 'session_id is required' }));
+    return;
+  }
+  const requested = Number(url.searchParams.get('wait') ?? 0) || 0;
+  const waitSeconds = Math.min(Math.max(requested, 0), MAX_REPLY_WAIT_SECONDS);
+
+  const respond = (): void => {
+    res.statusCode = 200;
+    res.setHeader('content-type', 'application/json');
+    res.end(
+      JSON.stringify({
+        session_id: sessionId,
+        replies: takeReplies(sessionId),
+      })
+    );
+  };
+
+  if ((inbox.get(sessionId)?.length ?? 0) > 0 || waitSeconds === 0) {
+    respond();
+    return;
+  }
+
+  // Wait for a reply to arrive, or for the timeout.
+  let done = false;
+  const stopWaiting = (): void => {
+    done = true;
+    clearTimeout(timer);
+    replyWaiters.get(sessionId)?.delete(finish);
+  };
+  const finish = (): void => {
+    if (done) return;
+    stopWaiting();
+    respond();
+  };
+  const timer = setTimeout(finish, waitSeconds * 1000);
+  const waiters = replyWaiters.get(sessionId) ?? new Set<() => void>();
+  waiters.add(finish);
+  replyWaiters.set(sessionId, waiters);
+  // The caller gave up (for example a tool-call timeout): stop waiting.
+  res.on('close', () => {
+    if (!done) stopWaiting();
+  });
+}
+
+// --- Outgoing mentions ---
+
+/** Cuts a long message so one huge tool result cannot dominate the share. */
+function clipMessage(message: SessionMessage): SessionMessage {
+  if (message.content.length <= MAX_MESSAGE_CHARS) return message;
+  const hidden = message.content.length - MAX_MESSAGE_CHARS;
+  return {
+    ...message,
+    content: `${message.content.slice(0, MAX_MESSAGE_CHARS)}\n[... ${hidden} more characters not shared]`,
+  };
+}
+
+function sliceHistory(history: SessionMessage[], policy: SharePolicy): SessionMessage[] {
+  if (policy.mode === 'full' && history.length > MAX_FULL_MESSAGES) {
+    return buildScopedContextSlice(history, {
+      mode: 'scoped',
+      slice_range: { last_n_turns: MAX_FULL_MESSAGES / 2, include_system_prompt: false },
+    });
+  }
+  return buildScopedContextSlice(history, policy);
+}
+
 function handleMentionRequest(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -149,11 +309,14 @@ function handleMentionRequest(
       return;
     }
 
-    const singleTurnHistory: SessionMessage[] = [
-      { id: 'turn-0', role: 'user', content: parsed.message, timestamp: Date.now() },
-    ];
-
-    const { cleaned: sanitizedMessage, redactions } = sanitizeContext(parsed.message);
+    const { cleaned: sanitizedNote, redactions: noteRedactions } = sanitizeContext(
+      parsed.message ?? ''
+    );
+    const rawHistory = Array.isArray(parsed.history)
+      ? parsed.history.filter((m) => m && typeof m.content === 'string')
+      : [];
+    const { messages: history, totalRedactions } = sanitizeMessages(rawHistory.map(clipMessage));
+    const redactions = noteRedactions + totalRedactions;
     if (redactions > 0) {
       console.log(`[mentix] sanitizer redacted ${redactions} item(s) before preview`);
     }
@@ -166,16 +329,19 @@ function handleMentionRequest(
             slice_range: { last_n_turns: parsed.last_n_turns, include_system_prompt: false },
           };
 
-    const slice = buildScopedContextSlice(
-      singleTurnHistory.map((m) => ({ ...m, content: sanitizedMessage })),
-      policy
-    );
+    const hasHistory = history.length > 0;
+    const slice: SessionMessage[] = hasHistory
+      ? sliceHistory(history, policy)
+      : [{ id: 'turn-0', role: 'user', content: sanitizedNote, timestamp: Date.now() }];
 
+    const access = parseAccess(parsed.access) ?? getDefaultAccess();
     const pendingId = `mention-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     pendingMentions.set(pendingId, {
       id: pendingId,
-      request: { ...parsed, message: sanitizedMessage },
+      request: { ...parsed, message: sanitizedNote },
       slice,
+      hasHistory,
+      access,
       createdAt: Date.now(),
     });
 
@@ -186,17 +352,31 @@ function handleMentionRequest(
     if (process.stdin.isTTY) {
       askForApproval(pendingId, relay, res);
     } else {
+      console.log(`[mentix] waiting for approval: mentix approve ${pendingId}`);
       res.statusCode = 200;
       res.end(
         JSON.stringify({
           requires_preview_approval: true,
           mention_id: pendingId,
+          note: sanitizedNote,
+          access,
+          history_source: hasHistory ? parsed.history_source : undefined,
           preview: slice,
           approve_hint: `mentix approve ${pendingId}`,
         })
       );
     }
   });
+}
+
+function describeAccess(access: AccessLevel, contact: string): string {
+  return access === 'edit'
+    ? `edit. ${contact} can work in this session, and your agent may act on their messages.`
+    : `copy. ${contact} gets their own copy. Their replies reach you as comments.`;
+}
+
+function indent(text: string): string {
+  return text.replaceAll('\n', '\n    ');
 }
 
 function askForApproval(pendingId: string, relay: RelayClient, res: http.ServerResponse): void {
@@ -207,15 +387,26 @@ function askForApproval(pendingId: string, relay: RelayClient, res: http.ServerR
     return;
   }
 
-  console.log('\n[mentix] about to share this context slice:');
-  console.log(JSON.stringify(pending.slice, null, 2));
-  console.log(`  with: ${pending.request.contact_hint}`);
-  console.log(`  mode: ${pending.request.share_mode}`);
+  const { contact_hint: contact, share_mode: mode, message: note } = pending.request;
+  console.log(`\n[mentix] about to share this with ${contact} (${mode}):`);
+  if (pending.hasHistory) {
+    const source = pending.request.history_source ?? 'the agent';
+    console.log(`  note: ${indent(note)}`);
+    console.log(`  conversation, ${pending.slice.length} messages from ${source}:`);
+  }
+  for (const message of pending.slice) {
+    console.log(`  ${message.role}: ${indent(message.content)}`);
+  }
+  console.log(`  access: ${describeAccess(pending.access, contact)}`);
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  rl.question('Send this invitation? [y/N] ', async (answer) => {
+  const question = 'Send this invitation? [y/N, or type "edit" / "copy" to change access] ';
+  rl.question(question, async (answer) => {
     rl.close();
-    if (answer.trim().toLowerCase() === 'y') {
+    const choice = answer.trim().toLowerCase();
+    const changed = parseAccess(choice);
+    if (changed) pending.access = changed;
+    if (choice === 'y' || choice === 'yes' || changed) {
       const result = await dispatchMention(pendingId, relay);
       res.statusCode = 200;
       res.end(JSON.stringify(result));
@@ -227,26 +418,49 @@ function askForApproval(pendingId: string, relay: RelayClient, res: http.ServerR
   });
 }
 
-async function handleApprove(
+function handleApprove(
   id: string,
+  req: http.IncomingMessage,
   res: http.ServerResponse,
   relay: RelayClient
-): Promise<void> {
-  if (!pendingMentions.has(id)) {
-    res.statusCode = 404;
-    res.end(JSON.stringify({ error: 'pending mention not found or already resolved' }));
-    return;
-  }
-  const result = await dispatchMention(id, relay);
-  res.statusCode = 200;
-  res.end(JSON.stringify(result));
+): void {
+  let body = '';
+  req.on('data', (chunk) => (body += chunk));
+  req.on('end', async () => {
+    const pending = pendingMentions.get(id);
+    if (!pending) {
+      res.statusCode = 404;
+      res.end(JSON.stringify({ error: 'pending mention not found or already resolved' }));
+      return;
+    }
+    // `mentix approve --access edit|copy` overrides the access shown in the preview.
+    let requested: unknown;
+    try {
+      requested = body ? (JSON.parse(body) as { access?: unknown }).access : undefined;
+    } catch {
+      requested = undefined;
+    }
+    const changed = parseAccess(requested);
+    if (changed) pending.access = changed;
+
+    const result = await dispatchMention(id, relay);
+    res.statusCode = 200;
+    res.end(JSON.stringify(result));
+  });
 }
 
 async function dispatchMention(
   pendingId: string,
   relay: RelayClient
-): Promise<{ mention_id: string; invite_link: string } | { error: string }> {
-  const pending = pendingMentions.get(pendingId)!;
+): Promise<
+  | { mention_id: string; session_id: string; invite_link: string; access: AccessLevel }
+  | { error: string }
+> {
+  const pending = pendingMentions.get(pendingId);
+  if (!pending) {
+    // Already approved or cancelled, for example from another terminal.
+    return { error: 'this mention was already approved or cancelled' };
+  }
   pendingMentions.delete(pendingId);
 
   const sessionId = pending.request.session_id;
@@ -254,11 +468,11 @@ async function dispatchMention(
     session_id: sessionId,
     contact_hint: pending.request.contact_hint,
     context_prompt: pending.request.message,
-    // NOTE: hardcoded for now — the MCP server itself is harness-agnostic
-    // (plain stdio), but it doesn't currently tell the daemon which harness
-    // invoked it. Target harness for initial validation is Hermes Agent
-    // (see docs/architecture.md); this string is informational only and does
-    // not gate any behavior.
+    // Only a real conversation travels as a slice. A note-only mention is
+    // carried by context_prompt alone, so the receiver doesn't see it twice.
+    ...(pending.hasHistory ? { context_slice: pending.slice } : {}),
+    // NOTE: informational only. The MCP server doesn't tell the daemon which
+    // harness invoked it. It does not gate any behavior.
     harness_source: process.env.MENTIX_HARNESS_SOURCE ?? 'hermes-agent',
     resource_url: `co-session://live-trace/${sessionId}`,
     share_policy:
@@ -272,14 +486,17 @@ async function dispatchMention(
             },
           },
     slice_preview_approved: true,
+    access: pending.access,
   };
 
   try {
     const ack = await relay.sendMention(payload);
-    console.log(`[mentix] invite sent. Link: ${ack.invite_link}`);
+    console.log(`[mentix] invite sent (access: ${pending.access}). Link: ${ack.invite_link}`);
     return {
       mention_id: pendingId,
+      session_id: sessionId,
       invite_link: ack.invite_link,
+      access: pending.access,
     };
   } catch (err) {
     const message = (err as Error).message;

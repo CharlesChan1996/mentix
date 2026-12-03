@@ -7,7 +7,8 @@
 // packages/relay-server/src/server.ts) — never trust a single layer for this.
 
 const SECRET_REGEXES: RegExp[] = [
-  /sk-[a-zA-Z0-9]{32,}/g, // OpenAI-style keys
+  /\bsk-(?:proj-|ant-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}/g, // OpenAI and Anthropic style keys
+  /\bgithub_pat_[A-Za-z0-9_]{22,}/g, // GitHub fine-grained tokens
   /ghp_[a-zA-Z0-9]{36}/g, // GitHub personal access tokens
   /gho_[a-zA-Z0-9]{36}/g, // GitHub OAuth tokens
   /xox[baprs]-[a-zA-Z0-9-]{10,}/g, // Slack tokens

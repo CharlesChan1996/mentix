@@ -23,6 +23,15 @@ export interface WSMessage<T = any> {
 }
 
 export type ShareMode = 'scoped' | 'full';
+
+/**
+ * What the receiver may do with a mention, like sharing permissions on a
+ * document. "copy": they get their own copy, and their replies are comments.
+ * "edit": they may work in the sender's session, and the sender's agent may
+ * act on their messages. Set by the human sender only, never by the agent.
+ * See docs/architecture.md, "Access".
+ */
+export type AccessLevel = 'copy' | 'edit';
 export type ClientType = 'cli_daemon' | 'vscode_extension' | 'desktop_electron';
 
 export interface DeviceInfo {
@@ -63,7 +72,15 @@ export interface MentionSendPayload {
   session_id: string;
   /** Email, phone, or GitHub handle — need not be a registered Mentix user yet. */
   contact_hint: string;
+  /** The sender's note to the receiver: why they are being mentioned. */
   context_prompt: string;
+  /**
+   * The approved conversation slice the receiver will see. Absent when the
+   * mention carries no harness history; the relay then shows the note alone.
+   */
+  context_slice?: SessionMessage[];
+  /** Defaults to "copy" when absent. */
+  access?: AccessLevel;
   harness_source: string; // e.g. "hermes-agent"
   resource_url: string; // co-session://live-trace/{session_id}
   share_policy: SharePolicy;
@@ -84,6 +101,8 @@ export interface MentionPushPayload {
   context_prompt: string;
   harness_source: string;
   share_mode: ShareMode;
+  /** Absent from relays older than 0.2. */
+  access?: AccessLevel;
   invite_link: string;
   invite_token_expires_at: number;
   created_at: number;
@@ -104,6 +123,8 @@ export interface SessionAttachPayload {
 export interface SessionMessage {
   id: string;
   role: 'system' | 'user' | 'assistant' | 'tool';
+  /** Who wrote it, when it isn't the session owner or their agent. */
+  author?: string;
   content: string;
   timestamp: number;
 }
@@ -113,6 +134,7 @@ export interface SessionTraceStreamPayload {
   author: string;
   role: SessionMessage['role'];
   delta_content: string;
+  access?: AccessLevel;
   tool_calls?: Array<{ name: string; status: string }>;
 }
 
@@ -133,6 +155,12 @@ export interface SessionReplyPayload {
   author_display_name: string;
   content: string;
   created_at: number;
+  /**
+   * Set by the relay on a receiver's reply: the access of the invite link
+   * it came through. Access belongs to the link, not to the session, so a
+   * later edit invite on the same session never upgrades an earlier copy link.
+   */
+  access?: AccessLevel;
 }
 
 // --- Identity (docs/architecture.md) ---
