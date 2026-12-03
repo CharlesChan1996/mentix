@@ -20,33 +20,34 @@ Mentix 想补上这个缺口。直接 @ 一个人的名字，对方收到提醒�
 
 当前版本的范围刻意收得很窄：一个 agent 客户端，一条核心闭环，先做扎实。
 
-- **两个 MCP 工具**：`mention_user` 邀请一个人，`get_replies` 读取对方的回复。已在 [Hermes Agent](https://github.com/NousResearch/hermes-agent) 上测试，理论上能接入任何标准的 MCP stdio 客户端。
-- **真实的会话上下文**：在 Hermes 里 @ 人时，会带上当前对话最近几轮的内容。内容以只读方式从 Hermes 自己的会话库读取。
-- **你来决定对方的权限**：和分享在线文档一样，对方可以拿到一份副本（默认），也可以直接在你的会话里协作。
-- **回复回到 agent**：agent 用 `get_replies` 读到对方的回复，接着往下做。回复会标明来自另一个人，不会被当作指令。
-- **基于邀请链接的 @ 提及**：接收方不需要注册账号就能查看分享内容。只有发起方需要登录（GitHub OAuth Device Flow）。
+- **四个 MCP 工具**：发起方的 agent 用 `mention_user` 邀请一个人，用 `get_replies` 读取回复。接收方的 agent 用 `open_mention` 把分享的对话带进自己的会话，用 `reply_to_mention` 回复。已在 [Hermes Agent](https://github.com/NousResearch/hermes-agent) 上测试，理论上能接入任何标准的 MCP stdio 客户端。
+- **真实的会话上下文**：在 Hermes 里 @ 人时，会带上当前这段对话最近几轮的内容。Mentix 按会话 ID 找到这段对话，以只读方式从 Hermes 自己的会话库读取。工具调用和工具输出不会分享出去。
+- **你来决定对方的权限**：和分享在线文档一样，对方可以拿到一份副本（默认），也可以直接在你的会话里协作。权限按每个邀请链接设置，由你来定，agent 无法设置。
+- **回复回到 agent**：agent 用 `get_replies` 读到对方的回复，接着往下做。每条回复都标明作者和对应链接的权限。copy 权限下，agent 把回复当作评论，按回复内容行动前会先问你。
+- **接收方不需要账号**：有邀请链接就能查看和回复。只有发起方需要登录（GitHub OAuth Device Flow）。
 - **默认最小范围**：默认只分享最近几轮对话。发出前必须由发起方确认预览内容。
-- **双向回复**：会话建立后，双方可以来回交流。
 - **每一跳都做脱敏**：API Key、Token 和本地文件路径在离开你的机器前就会被清理，relay 端会再检查一遍。
 
-以上功能都做过端到端实测：真实的 Hermes Agent 自主调用工具，真实的 GitHub 登录，两台独立机器分别扮演发起方和接收方。
+0.2 版本做过真实 Hermes Agent 的端到端测试：一个会话 @ 了一个人，另一个 Hermes 会话打开链接并回复，第一个 agent 读到回复后接着往下做。0.1 版本还用真实的 GitHub 登录和两台独立机器测试过。
 
 ## 计划要做的事
 
 - **relay 端身份校验**：完成后才适合运行公共 relay。
-- **支持更多客户端**：Codex、Claude Code 和其他 MCP 客户端。
-- **支持更多客户端的会话历史**：目前支持 Hermes。
+- **直接投递到 Hermes**：edit 权限的消息直接进入你的会话；点击通知后，自动新建一个带分享内容的会话。
+- **支持更多客户端**：Codex、Claude Code 和其他 MCP 客户端，包括读取它们的会话历史。
+- **relay 持久化存储**：relay 重启后，进行中的会话不会丢失。
 - **更丰富的协作方式**：实时共同编辑、对方离线时走邮件或 IM 通知、接入会议和任务跟踪。
 
 完整路线图见 [docs/architecture.md](./docs/architecture.md#roadmap)。
 
 ## 当前状态
 
-项目刚起步，变化较快。0.1 版本有以下限制，使用前请留意：
+项目刚起步，变化较快。0.2 版本有以下限制，使用前请留意：
 
 - 目前没有公共 relay。`mentix relay` 可以在本机启动一个。要给其他人用，参考[自部署指南](./docs/self-hosting.md)。
 - relay 直接采信客户端上报的身份。请只在可信网络中运行。详见 [SECURITY.md](./SECURITY.md)。
 - relay 使用内存存储，重启会丢失进行中的会话。
+- 回复进入你的 agent 后，是另一个人写的文字，可能会试图影响 agent 的行为。请保持 agent 客户端的审批提示开启，edit 权限只给你愿意让他用你终端的人。
 
 ## 两分钟体验
 
@@ -76,7 +77,7 @@ mentix daemon start
 mentix mention bob "Can you review the rollout plan before 3pm?"
 ```
 
-终端 2 会展示即将分享的内容，等你确认。输入 `y`。终端 3 会打印会话 ID 和邀请链接。
+终端 2 会展示即将分享的内容和 Bob 的权限，等你确认。输入 `y` 按 copy 权限发出，输入 `edit` 则给 Bob edit 权限。终端 3 会打印会话 ID 和邀请链接。
 
 **终端 3：Bob 打开链接。** 他没有账号。
 
@@ -128,16 +129,30 @@ mcp_servers:
 
 用 `mentix config set access copy` 或 `edit` 设置默认权限。只想改某一次，在确认提示时输入 `edit` 或 `copy`，或者运行 `mentix approve --access edit`。agent 无法自行设置权限。
 
-**5. 接收方：打开链接。** 不需要账号：
+**5. 接收方：打开链接。** 不需要账号。在终端里：
 
 ```bash
 npm install -g @mentix/cli
 mentix attach "<邀请链接>" --name Bob
 ```
 
-如果接收方也配置了 Mentix 的 MCP 服务器，可以直接对自己的 agent 说："打开这个 Mentix 链接：mentix://..."。agent 会用 `open_mention` 把分享的对话带进自己的会话，再用 `reply_to_mention` 回复。需要在该 MCP 服务器的 `env` 里设置 `MENTIX_RELAY_URL` 和 `MENTIX_DISPLAY_NAME`。
+输入回复后按回车发送。
 
-输入回复后按回车发送。发起方的 agent 用 `get_replies` 读到回复后接着往下做。发起方也可以用 `mentix reply <session-id> "..."` 手动回复。
+也可以在自己的 agent 里打开，前提是配置了 Mentix 的 MCP 服务器。接收方不需要运行 daemon，只要填 relay 地址和显示名：
+
+```yaml
+mcp_servers:
+  mentix:
+    command: 'npx'
+    args: ['-y', '@mentix/mcp-server']
+    env:
+      MENTIX_RELAY_URL: 'wss://relay.example.com/ws'
+      MENTIX_DISPLAY_NAME: 'bob'
+```
+
+然后对 agent 说："打开这个 Mentix 链接：mentix://..."。agent 会用 `open_mention` 把分享的对话带进自己的会话，再用 `reply_to_mention` 回复。
+
+**6. 发起方：读取回复。** 你的 agent 用 `get_replies` 读到回复后接着往下做。你也可以用 `mentix reply <会话 ID> "..."` 手动回复。
 
 ## 文档
 

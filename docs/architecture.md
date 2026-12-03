@@ -7,31 +7,32 @@ This document describes how Mentix works today (0.2) and where it is going. It i
 A mention involves four pieces:
 
 ```
- Sender's machine                                    Receiver's machine
-┌───────────────────────────┐                      ┌──────────────────────┐
-│ Agent harness (Hermes)    │                      │ mentix attach <link> │
-│   │ MCP (stdio)           │                      │   (no login needed)  │
-│   ▼                       │                      └──────────┬───────────┘
-│ @mentix/mcp-server        │                                 │
-│   │ HTTP 127.0.0.1:8765   │                                 │
-│   ▼                       │        WebSocket                │
-│ mentix daemon ────────────┼──────────────────► relay ◄──────┘
-│  - sanitize               │                 (self-hosted)
-│  - scope the slice        │
-│  - human preview step     │
-│  - sign with Ed25519      │
-└───────────────────────────┘
+ Sender's machine                                 Receiver's machine
+┌──────────────────────────────┐                  ┌──────────────────────────────┐
+│ Agent harness (Hermes)       │                  │ mentix attach <link>         │
+│   │ MCP (stdio)              │                  │   or their agent, with       │
+│   ▼                          │                  │   open_mention and           │
+│ @mentix/mcp-server           │                  │   reply_to_mention           │
+│   │ HTTP 127.0.0.1:8765      │                  │ (no login needed)            │
+│   ▼                          │                  └───────────────┬──────────────┘
+│ mentix daemon                │                                  │ WebSocket or HTTP
+│  - sanitize                  │      WebSocket                   ▼
+│  - scope the slice           ├───────────────────────────────► relay (self-hosted)
+│  - human preview step        │
+│  - sign with Ed25519         │
+│  - inbox for replies         │
+└──────────────────────────────┘
 ```
 
-| Component      | Package                  | Responsibility                                                                                                                                    |
-| -------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| MCP server     | `@mentix/mcp-server`     | Sender tools `mention_user` and `get_replies`, receiver tools `open_mention` and `reply_to_mention`. Reads the harness conversation when enabled. |
-| Daemon         | `@mentix/cli`            | Sanitizes, builds the scoped slice, holds the mention for human approval, signs and sends it. Receives replies and shows notifications.           |
-| Relay          | `@mentix/relay-server`   | Routes mentions, mints invite links, delivers the slice and replies. Sanitizes again.                                                             |
-| Receiver CLI   | `@mentix/cli` (`attach`) | Opens an invite link, prints the slice, sends and receives replies.                                                                               |
-| Shared library | `@mentix/common`         | Wire types, sanitizer, context slicer, signing. No I/O.                                                                                           |
+| Component      | Package                  | Responsibility                                                                                                                                                      |
+| -------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MCP server     | `@mentix/mcp-server`     | Sender tools `mention_user` and `get_replies`, receiver tools `open_mention` and `reply_to_mention`. Reads the harness conversation when enabled.                   |
+| Daemon         | `@mentix/cli`            | Sanitizes, builds the scoped slice, holds the mention for human approval, signs and sends it. Keeps an inbox of replies for `get_replies`, and shows notifications. |
+| Relay          | `@mentix/relay-server`   | Routes mentions, mints invite links, delivers the slice and replies, and marks each reply with its link's access. Sanitizes again.                                  |
+| Receiver CLI   | `@mentix/cli` (`attach`) | Opens an invite link, prints the slice, sends and receives replies.                                                                                                 |
+| Shared library | `@mentix/common`         | Wire types, sanitizer, context slicer, signing, access levels. No I/O.                                                                                              |
 
-The MCP server never talks to the relay directly. The daemon is the single place that owns the approval step and the relay connection, which keeps the MCP adapter small and keeps the approval step impossible to skip from the harness side.
+On the sender's side, the MCP server never talks to the relay directly. The daemon is the single place that owns the approval step and the relay connection, which keeps the MCP adapter small and keeps the approval step impossible to skip from the harness side. The receiver tools are the exception: a receiver runs no daemon, so `open_mention` and `reply_to_mention` call the relay's HTTP API with the invite token.
 
 ## Message flow
 
@@ -76,15 +77,27 @@ interface WSMessage<T> {
 | `SESSION_REPLY` / `SESSION_REPLY_PUSH` | either side      | Follow-up replies                                        |
 | `HEARTBEAT_PING` / `HEARTBEAT_PONG`    | daemon ↔ relay   | Keepalive                                                |
 
-Types are defined in `packages/common/src/types.ts`.
+Types are defined in `packages/common/src/types.ts`. A `SESSION_REPLY_PUSH` to the sender carries `access`: the access of the invite link the reply came through.
 
 The relay also serves a small HTTP API for receivers' agents. The invite token is the credential, as on the WebSocket.
 
-| Endpoint             | Body                                | Returns                                                   |
-| -------------------- | ----------------------------------- | --------------------------------------------------------- |
-| `POST /invite/open`  | `{ invite_token }`                  | The owner, access level, note, and the session's messages |
-| `POST /invite/reply` | `{ invite_token, author, content }` | `{ sent: true }`. Delivered like a `SESSION_REPLY`        |
-| `GET /healthz`       |                                     | `{ status: "ok" }`                                        |
+| Endpoint             | Body                                | Returns                                                        |
+| -------------------- | ----------------------------------- | -------------------------------------------------------------- |
+| `POST /invite/open`  | `{ invite_token }`                  | The owner, access level, note, and the session's messages      |
+| `POST /invite/reply` | `{ invite_token, author, content }` | `{ sent: true, session_id }`. Delivered like a `SESSION_REPLY` |
+| `GET /healthz`       |                                     | `{ status: "ok" }`                                             |
+
+### Local daemon API
+
+The daemon listens on `127.0.0.1` only (port 8765 by default). The MCP server and the CLI use it.
+
+| Endpoint                         | Used by                      | Purpose                                                     |
+| -------------------------------- | ---------------------------- | ----------------------------------------------------------- |
+| `POST /mention`                  | MCP server, `mentix mention` | Holds a mention until it is approved                        |
+| `GET /pending`                   | `mentix approve`             | Lists mentions waiting for approval                         |
+| `POST /approve/:id`              | `mentix approve`             | Approves one. An optional `{ access }` overrides its access |
+| `POST /reply`                    | `mentix reply`               | Sends a reply in a session you started                      |
+| `GET /replies?session_id=&wait=` | `get_replies`                | Returns unread replies, each once. Waits up to 60 seconds   |
 
 ## Context sharing
 
@@ -94,11 +107,11 @@ Sharing is scoped by default: the last 3 turns, without the system prompt. A not
 
 Reading the conversation is opt-in, per harness. Without a history source, the share is the note the agent passed to `mention_user`.
 
-| Source | Setting                        | How it works                                                                                                                                                                |
-| ------ | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hermes | `MENTIX_HISTORY_SOURCE=hermes` | Opens `$HERMES_HOME/state.db` (default `~/.hermes/state.db`) read-only and takes the session with the most recent message. User and assistant text only. Needs Node 22.13+. |
+| Source | Setting                        | How it works                                                                                                                                                                                      |
+| ------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hermes | `MENTIX_HISTORY_SOURCE=hermes` | Opens `$HERMES_HOME/state.db` (default `~/.hermes/state.db`) read-only. Reads the session named by `harness_session_id`, or the most recent one. User and assistant text only. Needs Node 22.13+. |
 
-The agent can pass its own session ID as `harness_session_id`. Hermes puts it in the system prompt when started with `hermes chat --pass-session-id`, and Mentix then reads that exact session. Without it, or when the ID is not in the database, Mentix takes the session with the most recent message, which can be the wrong one when several Hermes sessions are running. The preview names the session that was picked and how.
+The agent can pass its own session ID as `harness_session_id`. Hermes puts it in the system prompt when started with `hermes chat --pass-session-id`, and Mentix then reads that exact session. Without it, or when the ID is not in the database, Mentix takes the session with the most recent message, which can be the wrong one when several Hermes sessions are running. Archived and hidden sessions are never picked as the most recent one. The preview names the session that was picked and how.
 
 Tool calls and tool output are never read. Each message is cut at 4,000 characters, and a full share is capped at 100 messages.
 

@@ -19,11 +19,12 @@ You can expect an initial response within 7 days. Once a fix is ready, we will c
 What Mentix does today:
 
 - **Human preview before sharing.** The daemon holds every outgoing mention until the sender approves a preview. The relay also rejects any mention not marked as approved.
-- **Sanitization at two hops.** API keys, tokens, private keys, and home-directory paths are redacted on the sender's machine and again on the relay. This is regex-based and catches common formats. It is not a guarantee: review the preview before approving.
+- **Sanitization at every hop.** API keys, tokens, private keys, and home-directory paths are redacted by the MCP server and the daemon on the sender's machine, and again on the relay. This is regex-based and catches common formats. It is not a guarantee: review the preview before approving.
 - **Signed messages.** Each client generates an Ed25519 key pair at login. The relay verifies the signature on every mention against the key the client registered.
 - **Short-lived invite links.** Invite tokens expire after 30 minutes.
-- **Replies are data only.** A reply is appended as text and never runs anything by itself. The sender's agent sees a reply only when it calls `get_replies`, and the reply is labeled as written by another person.
-- **Copy access by default.** A receiver gets their own copy, and their replies are labeled as comments. Edit access, which lets the sender's agent act on a receiver's messages, is granted only by the sender: in their settings or at approval, never by the agent.
+- **Replies are data only.** A reply is appended as text and never runs anything by itself. The sender's agent sees a reply only when it calls `get_replies`, and the reply is labeled with its author and the access of the invite link it came through.
+- **Copy access by default.** A receiver gets their own copy, and their replies are labeled as comments. Edit access, which lets the sender's agent act on a receiver's messages, is granted only by the sender: in their settings or at approval, never by the agent. Access is set per invite link, so a later edit invite on the same session does not upgrade an earlier copy link.
+- **The daemon listens on loopback only.** Its HTTP API is bound to `127.0.0.1`, so other machines cannot reach it.
 - **Conversation history is opt-in.** The MCP server reads a harness conversation only when `MENTIX_HISTORY_SOURCE` is set. It opens the database read-only and skips tool calls and tool output.
 
 Known limitations in 0.2:

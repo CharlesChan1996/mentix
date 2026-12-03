@@ -25,4 +25,4 @@ body:
       label: Design invariants
       description: See docs/architecture.md, "Design invariants".
       options:
-        - label: This proposal keeps the human preview step, scoped-by-default sharing, and sanitization intact, or explains why one of them should change.
+        - label: This proposal keeps the human preview step, scoped-by-default sharing, sanitization, and copy-by-default access intact, or explains why one of them should change.

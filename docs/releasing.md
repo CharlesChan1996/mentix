@@ -28,7 +28,8 @@ Maintainer notes for publishing a new version. All four packages are published t
 6. Commit, tag, and push:
 
    ```bash
-   git commit -am "chore: release v0.x.y"
+   git add -A
+   git commit -m "chore: release v0.x.y"
    git tag v0.x.y
    git push origin main --tags
    ```
@@ -40,4 +41,7 @@ Maintainer notes for publishing a new version. All four packages are published t
    pnpm -r publish --access public
    ```
 
-8. Create a GitHub release from the tag and paste the changelog section into it.
+   With two-factor authentication on, npm asks for a one-time code for each package.
+
+8. Create a GitHub release from the tag. Paste only that version's section of `CHANGELOG.md`, not the whole file.
+9. Check that the new version is live: `npm view @mentix/cli version` and `npm view @mentix/relay-server version`.

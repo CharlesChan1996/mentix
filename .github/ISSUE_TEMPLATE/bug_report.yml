@@ -35,7 +35,7 @@ body:
       placeholder: |
         - OS: Ubuntu 22.04 (WSL2)
         - Node.js: 22.x
-        - Mentix: 0.1.0
+        - Mentix: 0.2.0
         - Harness: Hermes Agent x.y.z
     validations:
       required: true

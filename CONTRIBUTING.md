@@ -27,12 +27,12 @@ To run the full loop locally, follow [Try it in two minutes](./README.md#try-it-
 
 ## Repository layout
 
-| Package                 | Purpose                                                                          |
-| ----------------------- | -------------------------------------------------------------------------------- |
-| `packages/common`       | Wire types, sanitizer, context slicer, Ed25519 signing. No I/O.                  |
-| `packages/mcp-server`   | The `mention_user` MCP tool (stdio). A thin adapter that forwards to the daemon. |
-| `packages/cli`          | The `mentix` CLI and the local daemon. Owns the human preview step.              |
-| `packages/relay-server` | The relay: routing, invite links, reply delivery. `mentix relay` runs it.        |
+| Package                 | Purpose                                                                                                   |
+| ----------------------- | --------------------------------------------------------------------------------------------------------- |
+| `packages/common`       | Wire types, sanitizer, context slicer, Ed25519 signing, access levels. No I/O.                            |
+| `packages/mcp-server`   | The four MCP tools (stdio). Sender tools forward to the daemon. Receiver tools call the relay's HTTP API. |
+| `packages/cli`          | The `mentix` CLI and the local daemon. Owns the human preview step and the access setting.                |
+| `packages/relay-server` | The relay: routing, invite links, reply delivery. `mentix relay` runs it.                                 |
 
 ## Before you open a pull request
 
@@ -46,7 +46,7 @@ pnpm format:check
 CI runs the same commands on Node 20 and 22.
 
 - Keep pull requests focused on one change.
-- Add or update tests for logic in `packages/common`.
+- Add or update tests for logic in `packages/common` and `packages/mcp-server`.
 - Add an entry to `CHANGELOG.md` under "Unreleased".
 - Use [Conventional Commits](https://www.conventionalcommits.org/) style for commit messages, for example `feat(cli): add --name to attach` or `fix(relay): reject expired invite tokens`.
 
@@ -56,9 +56,10 @@ These are deliberate and protect the people on both ends of a mention. A change 
 
 1. Nothing is shared until the sender has seen a preview and approved it.
 2. Sharing is scoped by default. Full history only when the sender explicitly asks.
-3. Content is sanitized on the sender's machine and again on the relay.
-4. A reply is appended text that never runs anything by itself. An agent sees it only through `get_replies`, labeled with the sender's chosen access level.
-5. Only a person grants edit access. The agent can never request it through a tool.
+3. Content is sanitized by the MCP server and the daemon on the sender's machine, and again on the relay.
+4. A reply is appended text that never runs anything by itself. An agent sees it only through `get_replies`, labeled with its author and its link's access.
+5. Replies skip the preview, and are still sanitized.
+6. Only a person grants edit access. The agent can never request it through a tool.
 
 Details are in [`docs/architecture.md`](./docs/architecture.md#design-invariants).
 

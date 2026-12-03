@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Mentions from Hermes Agent carry the real conversation. Set `MENTIX_HISTORY_SOURCE=hermes` in the MCP server config. The recent turns are read from Hermes's session database, read-only, and go through the same scoping, sanitizing, and preview as before.
-- Access levels for a mention, like sharing permissions on a document. `copy` (the default) gives the receiver their own copy, and their replies are comments. `edit` lets them work in the sender's session, and the sender's agent may act on their messages. Set the default with `mentix config set access`, and change it per mention at approval. The agent cannot choose it.
+- Access levels for a mention, like sharing permissions on a document. `copy` (the default) gives the receiver their own copy, and their replies are comments. `edit` lets them work in the sender's session, and the sender's agent may act on their messages. Set the default with `mentix config set access`, and change it per mention at approval. The agent cannot choose it. Access belongs to each invite link, and the relay marks every reply with it, so a later edit invite on the same session never upgrades an earlier copy link.
 - `open_mention` and `reply_to_mention` MCP tools for receivers. Give your agent a `mentix://` link and it brings the shared conversation into your own session. The relay serves them over a new HTTP API, `POST /invite/open` and `POST /invite/reply`.
 - `mention_user` takes an optional `harness_session_id`. With `hermes chat --pass-session-id`, the agent knows its session ID and Mentix shares that exact session instead of the most recent one.
 - `get_replies` MCP tool. The agent reads the replies to its mentions and can continue the work. It can wait up to 60 seconds for a reply to arrive.
@@ -29,6 +29,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The daemon's approval prompt shows the shared messages as plain text instead of JSON.
 - The note at the top of a shared slice is now in English.
 - Messages longer than 4,000 characters are cut in the share, and the cut is marked.
+- The preview, and the agent's tool result, name the Hermes session that was shared and how it was found.
+- Archived and hidden Hermes sessions are never picked as the most recent conversation.
 
 ### Fixed
 

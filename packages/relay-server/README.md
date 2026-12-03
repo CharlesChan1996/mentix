@@ -25,6 +25,8 @@ const relay = await startRelay({ port: 8766 });
 await relay.close();
 ```
 
+It serves WebSocket at `/ws` for daemons and `mentix attach`, and a small HTTP API for receivers' agents: `POST /invite/open`, `POST /invite/reply`, and `GET /healthz`. The protocol is described in the [architecture document](https://github.com/CharlesChan1996/mentix/blob/main/docs/architecture.md#protocol).
+
 See the [self-hosting guide](https://github.com/CharlesChan1996/mentix/blob/main/docs/self-hosting.md).
 
 License: MIT

@@ -1,8 +1,8 @@
 # Self-hosting the relay
 
-Mentix 0.1 does not run a public relay. To mention someone, you and the people you invite connect to a relay you run yourself.
+Mentix 0.2 does not run a public relay. To mention someone, you and the people you invite connect to a relay you run yourself.
 
-> **Read this first.** In 0.1 the relay trusts the username a client reports when it connects (see [`SECURITY.md`](../SECURITY.md)). Run a relay only on a network you trust, for people you trust.
+> **Read this first.** In 0.2 the relay trusts the username a client reports when it connects (see [`SECURITY.md`](../SECURITY.md)). Run a relay only on a network you trust, for people you trust.
 
 ## Requirements
 
@@ -45,12 +45,13 @@ The fastest way to try Mentix with colleagues is one relay on your office or hom
 
 One relay serves the whole network. Nobody else deploys a server.
 
-| Person                                  | Installs                                  | Keeps running                        |
-| --------------------------------------- | ----------------------------------------- | ------------------------------------ |
-| The relay host (one machine)            | `@mentix/cli`                             | `mentix relay`                       |
-| Anyone who sends mentions               | `@mentix/cli`, plus the MCP server config | `mentix daemon start`                |
-| Anyone who wants push notifications     | `@mentix/cli`, signed in                  | `mentix daemon start`                |
-| Anyone who only opens links and replies | `@mentix/cli`                             | Nothing. `attach` connects on demand |
+| Person                                  | Installs                                       | Keeps running                            |
+| --------------------------------------- | ---------------------------------------------- | ---------------------------------------- |
+| The relay host (one machine)            | `@mentix/cli`                                  | `mentix relay`                           |
+| Anyone who sends mentions               | `@mentix/cli`, plus the MCP server config      | `mentix daemon start`                    |
+| Anyone who wants push notifications     | `@mentix/cli`, signed in                       | `mentix daemon start`                    |
+| Anyone who opens links in a terminal    | `@mentix/cli`                                  | Nothing. `attach` connects on demand     |
+| Anyone who opens links from their agent | The MCP server config, with `MENTIX_RELAY_URL` | Nothing. The agent starts the MCP server |
 
 The daemon is a local process for its own user. It does not serve anyone else.
 
@@ -134,7 +135,7 @@ See also [Operational notes](#operational-notes).
 
 ## Expose it over TLS
 
-The relay speaks plain WebSocket. For anything beyond a trusted LAN, put it behind a reverse proxy that terminates TLS, so clients connect with `wss://`.
+The relay speaks plain WebSocket at `/ws`, and plain HTTP for receivers' agents (`/invite/open`, `/invite/reply`) and `/healthz`. For anything beyond a trusted LAN, put it behind a reverse proxy that terminates TLS, so clients connect with `wss://`.
 
 Example with Caddy:
 
@@ -144,7 +145,7 @@ relay.example.com {
 }
 ```
 
-Caddy obtains a certificate automatically and proxies WebSocket upgrades without extra configuration.
+Caddy obtains a certificate automatically and proxies both WebSocket upgrades and the HTTP endpoints without extra configuration.
 
 ## Point clients at your relay
 
@@ -152,6 +153,18 @@ Everyone, sender and receiver, sets the relay URL:
 
 ```bash
 export MENTIX_RELAY_URL=wss://relay.example.com/ws
+```
+
+A receiver who opens links from their agent sets it in the MCP server's `env` instead. The agent harness starts the MCP server, and it may not read your shell profile:
+
+```yaml
+mcp_servers:
+  mentix:
+    command: 'npx'
+    args: ['-y', '@mentix/mcp-server']
+    env:
+      MENTIX_RELAY_URL: 'wss://relay.example.com/ws'
+      MENTIX_DISPLAY_NAME: 'bob'
 ```
 
 ## Configuration reference

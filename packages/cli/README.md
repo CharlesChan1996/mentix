@@ -10,6 +10,7 @@ npm install -g @mentix/cli
 | ---------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `mentix login`                     | Sign in with GitHub (Device Flow). `--dev --name alice` creates a local test identity.           |
 | `mentix whoami`                    | Show the current identity.                                                                       |
+| `mentix config get`                | Show your settings.                                                                              |
 | `mentix config set access <level>` | Default access for your mentions: `copy` (their own copy) or `edit` (they work in your session). |
 | `mentix relay`                     | Run a relay on this machine. One relay can serve a whole team.                                   |
 | `mentix daemon start`              | Run the local daemon that connects your agent to the relay.                                      |

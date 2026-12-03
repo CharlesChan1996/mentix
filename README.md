@@ -20,33 +20,34 @@ Mentix tries to close that gap. Instead of exporting and re-explaining, you ment
 
 The current release is intentionally narrow: one agent harness, one core loop, done properly.
 
-- **Two MCP tools** — `mention_user` invites a person, `get_replies` reads what they wrote back. Tested with [Hermes Agent](https://github.com/NousResearch/hermes-agent). They should work with any standard MCP stdio client.
-- **Real conversation context** — with Hermes, a mention carries the recent turns of your actual conversation, read-only from Hermes's own session store.
-- **You choose their access** — like sharing a document: they get their own copy (the default), or they can work in your session.
-- **Replies come back to the agent** — your agent reads the answer with `get_replies` and continues the work. Replies are labeled as coming from another person, never treated as instructions.
-- **Invite-link based mentions** — the receiver doesn't need an account to view what was shared. Only the sender signs in (GitHub OAuth Device Flow).
+- **Four MCP tools** — the sender's agent invites a person with `mention_user` and reads the answers with `get_replies`. The receiver's agent brings a shared conversation into its own session with `open_mention` and answers with `reply_to_mention`. Tested with [Hermes Agent](https://github.com/NousResearch/hermes-agent). They should work with any standard MCP stdio client.
+- **Real conversation context** — with Hermes, a mention carries the recent turns of the conversation you are in. Mentix finds it by its session ID and reads it from Hermes's own session store, read-only. Tool calls and tool output are left out.
+- **You choose their access** — like sharing a document: they get their own copy (the default), or they can work in your session. You set it for each invite link. Your agent cannot.
+- **Replies come back to the agent** — your agent reads the answer with `get_replies` and continues the work. Each reply is labeled with its author and the access of their link. With copy access, the agent treats a reply as a comment and asks you before acting on it.
+- **No account for the receiver** — an invite link is enough to view and reply. Only the sender signs in (GitHub OAuth Device Flow).
 - **Scoped by default** — only the last few turns are shared unless you ask for more, and nothing goes out until you approve a preview.
-- **Two-way replies** — once a session is open, both sides can go back and forth.
 - **Sanitization at every hop** — API keys, tokens and local file paths are redacted before anything leaves your machine, and again on the relay.
 
-All of this has been tested end to end: a real Hermes Agent install calling the tool on its own, a real GitHub login, and two independent machines standing in for sender and receiver.
+Version 0.2 was tested end to end with a real Hermes Agent: one session mentioned a person, a second Hermes session opened the link and replied, and the first agent read the reply and carried on. Version 0.1 was also tested with a real GitHub login and two separate machines.
 
 ## What's planned
 
 - **Verified identity on the relay**, so a shared public relay becomes safe to run.
-- **More harnesses** — Codex, Claude Code, and other MCP clients.
-- **Conversation history from more harnesses.** Hermes is supported today.
+- **Direct delivery into Hermes** — an edit-access message goes straight into your session, and clicking a notification opens a new session with the shared context.
+- **More harnesses** — Codex, Claude Code, and other MCP clients, including reading their conversation history.
+- **Persistent relay storage**, so restarting the relay keeps open sessions.
 - **Richer collaboration** — live co-editing, offline delivery by email or IM, and hooks into meetings and task tracking.
 
 The full roadmap is in [docs/architecture.md](./docs/architecture.md#roadmap).
 
 ## Status
 
-Early and changing quickly. Before you rely on it, note the limitations in 0.1:
+Early and changing quickly. Before you rely on it, note the limitations in 0.2:
 
 - There is no public relay yet. `mentix relay` starts one on your machine. To share it with others, see the [self-hosting guide](./docs/self-hosting.md).
 - The relay trusts the identity a client reports. Run it only on a network you trust. See [SECURITY.md](./SECURITY.md).
 - Relay storage is in memory, so restarting it drops open sessions.
+- A reply that reaches your agent is text from another person, and it can try to steer the agent. Keep your harness's approval prompts on, and grant edit access only to people you would let use your terminal.
 
 ## Try it in two minutes
 
@@ -76,7 +77,7 @@ mentix daemon start
 mentix mention bob "Can you review the rollout plan before 3pm?"
 ```
 
-Terminal 2 shows exactly what will be shared and asks for approval. Type `y`. Terminal 3 prints the session id and the invite link.
+Terminal 2 shows exactly what will be shared and Bob's access, then asks for approval. Type `y` to send it with copy access, or `edit` to give Bob edit access. Terminal 3 prints the session id and the invite link.
 
 **Terminal 3: Bob opens the link.** He has no account.
 
@@ -128,16 +129,30 @@ The preview also shows their **access**, like sharing a document:
 
 Set your default with `mentix config set access copy` or `edit`. To change it for one mention, type `edit` or `copy` at the approval prompt, or run `mentix approve --access edit`. Your agent cannot choose it.
 
-**5. Receiver: open the link.** No account needed:
+**5. Receiver: open the link.** No account needed. From a terminal:
 
 ```bash
 npm install -g @mentix/cli
 mentix attach "<invite-link>" --name Bob
 ```
 
-If the receiver has the Mentix MCP server set up too, they can instead tell their own agent: _"Open this Mentix link: mentix://..."_. Their agent brings the shared conversation into their session with `open_mention`, and answers with `reply_to_mention`. Set `MENTIX_RELAY_URL` and `MENTIX_DISPLAY_NAME` in that MCP server's `env`.
+Type a reply and press Enter.
 
-Type a reply and press Enter. The sender's agent reads it with `get_replies` and carries on. The sender can also answer by hand with `mentix reply <session-id> "..."`.
+Or from their own agent, if it has the Mentix MCP server. A receiver needs no daemon, only the relay address and a display name:
+
+```yaml
+mcp_servers:
+  mentix:
+    command: 'npx'
+    args: ['-y', '@mentix/mcp-server']
+    env:
+      MENTIX_RELAY_URL: 'wss://relay.example.com/ws'
+      MENTIX_DISPLAY_NAME: 'bob'
+```
+
+Then they tell their agent: _"Open this Mentix link: mentix://..."_. The agent brings the shared conversation into its own session with `open_mention`, and answers with `reply_to_mention`.
+
+**6. Sender: read the answer.** Your agent reads replies with `get_replies` and carries on. You can also answer by hand with `mentix reply <session-id> "..."`.
 
 ## Documentation
 

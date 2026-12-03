@@ -28,7 +28,7 @@ mcp_servers:
 | ----------------------- | ---------------------------------------------------------------------------------------- |
 | `MENTIX_HISTORY_SOURCE` | `hermes` shares the recent Hermes conversation, read-only. Needs Node.js 22.13 or later. |
 | `MENTIX_RELAY_URL`      | The relay. Used by the receiver tools. Default `ws://127.0.0.1:8766/ws`.                 |
-| `MENTIX_DISPLAY_NAME`   | The name your replies are signed with. Default `Guest`.                                  |
+| `MENTIX_DISPLAY_NAME`   | The name your replies are signed with. Used by the receiver tools. Default `Guest`.      |
 
 Start Hermes with `hermes chat --pass-session-id`. The agent then passes its session ID to `mention_user`, and that exact session is shared. Without it, the most recent session is shared.
 
