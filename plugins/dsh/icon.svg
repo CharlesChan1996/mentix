@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Mentix">
+  <defs>
+    <linearGradient id="mentix-tile" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2f6fed"/>
+      <stop offset="0.55" stop-color="#4f5ce8"/>
+      <stop offset="1" stop-color="#6a4df0"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#mentix-tile)"/>
+  <path d="M18 15h15a5 5 0 0 1 5 5v7a5 5 0 0 1-5 5h-7l-5 4.6V32h-3a5 5 0 0 1-5-5v-7a5 5 0 0 1 5-5z" fill="#ffffff" opacity="0.92"/>
+  <path d="M32 27h15a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5h-2v4.6L40 43h-8a5 5 0 0 1-5-5v-6a5 5 0 0 1 5-5z" fill="url(#mentix-tile)" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round"/>
+</svg>

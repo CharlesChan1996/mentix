@@ -1,0 +1,72 @@
+{
+  "name": "@mentix/dsh",
+  "version": "0.2.3",
+  "description": "Invite a real person into your DeepSeek Harness session. Share the context, and chat with them and your agent from a web page they open with a link.",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "dsh",
+    "mentix",
+    "collaboration",
+    "share",
+    "chat",
+    "ai-agent"
+  ],
+  "license": "MIT",
+  "author": "Rongquan Chen (https://github.com/CharlesChan1996)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CharlesChan1996/mentix.git",
+    "directory": "plugins/dsh"
+  },
+  "homepage": "https://github.com/CharlesChan1996/mentix/tree/main/plugins/dsh#readme",
+  "bugs": {
+    "url": "https://github.com/CharlesChan1996/mentix/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "store.js",
+    "protocol.js",
+    "guest-server.js",
+    "guest.html",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "README.zh-CN.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "test": "node test/unit.mjs && node test/guest.mjs && node test/host.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  }
+}

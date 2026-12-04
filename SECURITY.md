@@ -4,7 +4,7 @@ Mentix moves conversation content between people, so security reports are taken 
 
 ## Supported versions
 
-Mentix is pre-1.0. Only the latest `0.x` release receives security fixes.
+Mentix is pre-1.0. Only the latest `0.x` release receives security fixes. The 0.2.0 packages `@mentix/cli`, `@mentix/mcp-server` and `@mentix/relay-server` are no longer developed and receive no fixes. Do not run the 0.2 relay on a network you do not trust.
 
 ## Reporting a vulnerability
 
@@ -14,27 +14,29 @@ Use GitHub's private reporting instead: go to the [Security tab](https://github.
 
 You can expect an initial response within 7 days. Once a fix is ready, we will credit you in the release notes unless you prefer otherwise.
 
-## Security model
+## Security model of the DSH plugin (`@mentix/dsh`)
 
-What Mentix does today:
+What the plugin does today:
 
-- **Human preview before sharing.** The daemon holds every outgoing mention until the sender approves a preview. The relay also rejects any mention not marked as approved.
-- **Sanitization at every hop.** API keys, tokens, private keys, and home-directory paths are redacted by the MCP server and the daemon on the sender's machine, and again on the relay. This is regex-based and catches common formats. It is not a guarantee: review the preview before approving.
-- **Signed messages.** Each client generates an Ed25519 key pair at login. The relay verifies the signature on every mention against the key the client registered.
-- **Short-lived invite links.** Invite tokens expire after 30 minutes.
-- **Replies are data only.** A reply is appended as text and never runs anything by itself. The sender's agent sees a reply only when it calls `get_replies`, and the reply is labeled with its author and the access of the invite link it came through.
-- **Copy access by default.** A receiver gets their own copy, and their replies are labeled as comments. Edit access, which lets the sender's agent act on a receiver's messages, is granted only by the sender: in their settings or at approval, never by the agent. Access is set per invite link, so a later edit invite on the same session does not upgrade an earlier copy link.
-- **The daemon listens on loopback only.** Its HTTP API is bound to `127.0.0.1`, so other machines cannot reach it.
-- **Conversation history is opt-in.** The MCP server reads a harness conversation only when `MENTIX_HISTORY_SOURCE` is set. It opens the database read-only and skips tool calls and tool output.
+- **The host confirms every share.** A new share stays pending. Its link shows nothing until the host confirms in the Mentix bar. The agent has no tool that confirms a share.
+- **Scoped by default.** A share holds the last 3 turns, as user and assistant text. System prompts, tool calls and tool results are not shared.
+- **Redaction.** API keys (`sk-`, `sk-proj-`, `sk-ant-`, `github_pat_`, Slack tokens, AWS access key ids), bearer tokens, private keys and home folder paths are removed from the shared text, from guest replies and from messages passed to the agent. It is regex-based and catches common formats. It is not a guarantee: read the preview before you confirm.
+- **One random token per share.** Ending a share disables its link at once. A pending share shows no content and no title.
+- **Guests cannot run anything.** A guest sends text. The plugin appends it to the timeline and, in two-way mode, passes it to the agent as a message from a real person.
+- **Two-way access is granted by the host only,** in the panel.
+- **The panel API is for the owner only.** It is served on the DSH connection channel, not on the invite port.
+- **The invite page sends strict headers:** a content security policy that allows no external resources, `no-referrer`, and no framing. Markdown from the shared text and from guests is escaped before it is rendered, and only `http` and `https` links are created.
+- **Local data.** Shares are stored in `~/.mentix/shares.json` on the host's machine.
 
-Known limitations in 0.2:
+Known limitations in 0.2.3:
 
-- **The relay does not yet verify GitHub tokens.** It trusts the username a client reports when it connects. Signatures prevent impersonation of an already-connected user's messages, but they do not prove who that user is. Until this is fixed, run a relay only on a network you trust, with people you trust. This is the top item on the roadmap.
-- **No end-to-end encryption.** The relay reads plaintext so it can run the second sanitization pass. Whoever runs the relay can read shared content.
-- **In-memory storage.** Sessions and invites are lost when the relay restarts.
-- **Edit access means someone else can direct your agent.** With edit access, your agent may carry out the receiver's requests, including tool calls on your machine, as far as your harness's approval rules allow. Grant it only to people you would let use your terminal, and keep those approval prompts on.
-- **An agent with shell access can approve its own mentions.** It could run `mentix approve` itself, with any access level. Keep your harness's approval prompts for shell commands on.
-- **A receiver's agent replies without a preview.** `reply_to_mention` sends what the receiver's agent writes. The tool tells the agent to show the text to its user first, and the text is sanitized, but nothing enforces that.
-- **Replies reach your agent.** A reply read through `get_replies` becomes part of your agent's context, so a reply is a possible prompt-injection channel. Mentix labels replies as untrusted, but it cannot stop an agent from following one. Invite only people you trust, and keep your harness's approval prompts for commands and file changes turned on.
-- **Hermes session selection can be a guess.** When the agent does not pass its session ID (Hermes provides it with `hermes chat --pass-session-id`), Mentix takes the session with the most recent message. An agent can also pass the ID of a different session. The preview names the session either way: check it before you approve.
-- **Invite links are bearer tokens.** Anyone with a valid link can view the shared slice and reply until it expires. Share links only through channels you trust.
+- **Plain HTTP.** The invite server speaks HTTP. A link is a bearer token: anyone who has it can read the shared slice and write to it until the share ends. Send links only through channels you trust. Use the plugin on networks you trust, or put a tunnel with HTTPS in front of it.
+- **The invite server listens on all interfaces** (`0.0.0.0`) so that people on the same network can open the link. Without a valid token it shows nothing. Close it with the firewall if you do not want it reachable.
+- **Two-way mode means someone else can talk to your agent.** The message is marked as coming from a real person and the agent is told to ask you before running commands. That is an instruction to the model, and a model can be talked around. Keep DSH's approval prompts on, and use two-way mode with people you would let sit at your keyboard.
+- **A guest message is a possible prompt-injection channel.** The same is true of the shared text itself. Redaction and labels reduce the risk. They cannot remove it.
+- **No end-to-end encryption and no user accounts.** Whoever holds the link is the guest.
+- **Redaction is not exhaustive.** Secrets in an unusual format can stay in the text.
+
+## The 0.2 relay
+
+The 0.2 relay trusted the identity a client reported, kept data in memory and had no end-to-end encryption. These limits are the reason 0.3 starts with a new server design. See the [architecture](./docs/architecture.md).

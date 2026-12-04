@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex" />
+<title>Mentix · 共享会话</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%232f6fed'/%3E%3Ctext x='16' y='22' font-size='18' font-family='sans-serif' font-weight='700' text-anchor='middle' fill='white'%3EM%3C/text%3E%3C/svg%3E" />
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #ffffff;
+    --panel: #f7f8fa;
+    --panel-2: #eef0f4;
+    --border: #e4e7ec;
+    --text: #1d2125;
+    --muted: #6b7280;
+    --accent: #2f6fed;
+    --accent-text: #ffffff;
+    --accent-soft: #e8efff;
+    --ai: #0f9d75;
+    --ai-soft: #eaf7f2;
+    --host-soft: #f1f3f8;
+    --peer-soft: #fdf1e3;
+    --warn: #b45309;
+    --warn-soft: #fff4e0;
+    --danger: #d64545;
+    --code-bg: #f1f3f6;
+    --code-head: #e7eaf0;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 6px 20px rgba(16, 24, 40, .06);
+    --radius: 16px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14161a;
+      --panel: #1b1e23;
+      --panel-2: #23272d;
+      --border: #2c3138;
+      --text: #e8eaed;
+      --muted: #9aa2ab;
+      --accent: #6f9bff;
+      --accent-text: #0e1a33;
+      --accent-soft: #1f2c47;
+      --ai: #4ade9f;
+      --ai-soft: #17302a;
+      --host-soft: #22262c;
+      --peer-soft: #33291a;
+      --warn: #f0b45e;
+      --warn-soft: #332815;
+      --danger: #ff7b7b;
+      --code-bg: #0f1114;
+      --code-head: #1b1f24;
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 28px rgba(0,0,0,.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; max-width: 100%; overflow-x: hidden; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 15px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    -webkit-font-smoothing: antialiased; text-size-adjust: 100%;
+  }
+  .app { height: 100%; height: 100dvh; width: 100%; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* ---- top bar ---- */
+  .bar {
+    flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+    padding-top: max(10px, env(safe-area-inset-top));
+    border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--bg) 92%, transparent);
+    backdrop-filter: saturate(1.4) blur(10px);
+  }
+  .mark {
+    flex: none; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center;
+    background: linear-gradient(140deg, #2f6fed, #6a4df0); color: #fff; font-weight: 700; font-size: 16px;
+    box-shadow: 0 3px 10px rgba(47, 111, 237, .35);
+  }
+  .heading { min-width: 0; flex: 1; }
+  .heading .title { font-weight: 650; font-size: 15px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .heading .sub { color: var(--muted); font-size: 12px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pill {
+    flex: none; font-size: 12px; color: var(--muted); border: 1px solid var(--border);
+    background: var(--panel); padding: 3px 10px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+  .pill.ok::before { background: #22c55e; }
+  .pill.warn::before { background: #f59e0b; }
+  .pill.off::before { background: var(--danger); }
+
+  /* ---- conversation ---- */
+  .scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; position: relative; scroll-behavior: auto; }
+  .chat { width: 100%; max-width: 780px; margin: 0 auto; padding: 22px 16px 28px; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  .chat > * { min-width: 0; }
+  .banner {
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 14px 16px; font-size: 14px;
+  }
+  .banner strong { font-weight: 650; }
+  .banner .note { margin-top: 10px; border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 8px 12px; border-radius: 6px; white-space: pre-wrap; }
+  .banner .mode { margin-top: 8px; color: var(--muted); font-size: 13px; }
+  .divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; }
+  .divider::before, .divider::after { content: ""; height: 1px; flex: 1; background: var(--border); }
+  .sys { text-align: center; color: var(--muted); font-size: 12.5px; }
+
+  .row { display: flex; gap: 10px; align-items: flex-start; min-width: 0; max-width: 100%; }
+  .row.friend { flex-direction: row-reverse; }
+  .avatar {
+    flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+    color: #fff; font-weight: 650; font-size: 14px; user-select: none;
+  }
+  .avatar.ai { background: var(--ai); color: #04281e; font-size: 12px; letter-spacing: .3px; }
+  .col { min-width: 0; flex: 0 1 auto; max-width: min(calc(100% - 42px), 640px); display: flex; flex-direction: column; gap: 4px; }
+  .row.friend .col { align-items: flex-end; }
+  .meta { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--muted); }
+  .meta .name { font-weight: 600; color: var(--text); opacity: .85; }
+  .bubble { padding: 9px 14px; border-radius: 14px; background: var(--host-soft); overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
+  .row.ai .bubble { background: var(--ai-soft); }
+  .row.peer .bubble { background: var(--peer-soft); }
+  .row.friend .bubble { background: var(--accent); color: var(--accent-text); border-top-right-radius: 4px; }
+  .row.host .bubble, .row.ai .bubble, .row.peer .bubble { border-top-left-radius: 4px; }
+  .row.pending .bubble { opacity: .6; }
+  .row.friend .bubble a { color: inherit; }
+
+  /* ---- markdown inside a bubble ---- */
+  .md > :first-child { margin-top: 0; }
+  .md > :last-child { margin-bottom: 0; }
+  .md { font-weight: 400; }
+  .md strong { font-weight: 650; }
+  .md p { margin: 0 0 .7em; }
+  .md ul, .md ol { margin: 0 0 .7em; padding-left: 1.4em; }
+  .md li { margin: .15em 0; }
+  .md blockquote { margin: 0 0 .7em; padding: 2px 12px; border-left: 3px solid var(--border); color: var(--muted); }
+  .md hr { border: 0; border-top: 1px solid var(--border); margin: .9em 0; }
+  .md .h { font-weight: 650; margin: .9em 0 .4em; line-height: 1.35; }
+  .md .h1 { font-size: 1.25em; } .md .h2 { font-size: 1.15em; } .md .h3, .md .h4, .md .h5, .md .h6 { font-size: 1.04em; }
+  .md a { color: var(--accent); text-underline-offset: 2px; }
+  .md code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .88em; background: var(--code-bg); padding: .12em .38em; border-radius: 5px; }
+  .row.friend .md code { background: rgba(255,255,255,.2); }
+  .md .code { margin: 0 0 .7em; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--code-bg); }
+  .md .code-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 10px; background: var(--code-head); color: var(--muted); font-size: 12px; }
+  .md .code-head button { font: inherit; font-size: 12px; color: var(--muted); background: transparent; border: 0; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
+  .md .code-head button:hover { background: var(--border); color: var(--text); }
+  .md .code pre { margin: 0; padding: 10px 12px; overflow-x: auto; max-width: 100%; }
+  .md .code { max-width: 100%; }
+  .md .code pre code { background: transparent; padding: 0; font-size: 13px; line-height: 1.55; color: var(--text); }
+  .row.friend .md .code { color: var(--text); }
+
+  .typing { display: flex; gap: 10px; align-items: center; color: var(--muted); font-size: 13px; }
+  .dots { display: inline-flex; gap: 4px; padding: 11px 14px; border-radius: 14px; border-top-left-radius: 4px; background: var(--ai-soft); }
+  .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--ai); opacity: .35; animation: blink 1.2s infinite ease-in-out; }
+  .dots i:nth-child(2) { animation-delay: .18s; } .dots i:nth-child(3) { animation-delay: .36s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
+
+  .jump {
+    position: sticky; bottom: 12px; margin: 0 auto; display: none; width: max-content;
+    font: inherit; font-size: 13px; color: var(--accent-text); background: var(--accent); border: 0;
+    padding: 6px 14px; border-radius: 999px; cursor: pointer; box-shadow: var(--shadow);
+  }
+  .jump.show { display: block; }
+
+  /* ---- composer ---- */
+  .dock { flex: none; padding: 8px 16px; padding-bottom: max(12px, env(safe-area-inset-bottom)); background: var(--bg); }
+  .dock-inner { width: 100%; max-width: 780px; margin: 0 auto; min-width: 0; }
+  .box {
+    display: flex; align-items: flex-end; gap: 8px; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 22px; padding: 6px 6px 6px 16px; box-shadow: var(--shadow); transition: border-color .15s ease;
+  }
+  .box:focus-within { border-color: var(--accent); }
+  .box textarea {
+    flex: 1; min-width: 0; font: inherit; color: var(--text); background: transparent; border: 0; outline: none;
+    resize: none; padding: 7px 0; max-height: 168px; line-height: 1.55;
+  }
+  .send {
+    flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; display: grid; place-items: center;
+    background: var(--accent); color: var(--accent-text); cursor: pointer; transition: opacity .15s ease, transform .1s ease;
+  }
+  .send:disabled { opacity: .35; cursor: default; }
+  .send:not(:disabled):active { transform: scale(.94); }
+  .send svg { width: 18px; height: 18px; }
+  .foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 8px 0; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .foot label { white-space: nowrap; }
+  .foot input {
+    font: inherit; font-size: 12px; color: var(--text); background: transparent; border: 0; border-bottom: 1px dashed var(--border);
+    width: 9em; padding: 1px 2px; outline: none;
+  }
+  .foot input:focus { border-bottom-color: var(--accent); }
+  .foot .err { color: var(--danger); }
+  .closed-note { text-align: center; color: var(--muted); font-size: 13px; padding: 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); }
+
+  /* ---- states ---- */
+  .center { max-width: 460px; margin: 12vh auto 0; text-align: center; padding: 0 18px; }
+  .center .big { font-size: 38px; margin-bottom: 10px; }
+  .center h2 { margin: 0 0 6px; font-size: 18px; }
+  .center p { margin: 6px 0; color: var(--muted); }
+  .center .note { text-align: left; margin: 14px 0; border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 8px 12px; border-radius: 6px; white-space: pre-wrap; }
+  .spinner {
+    width: 15px; height: 15px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent);
+    animation: spin 1s linear infinite; display: inline-block; vertical-align: -3px; margin-right: 8px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .legal { text-align: center; color: var(--muted); font-size: 11.5px; padding: 0 16px 8px; }
+  @media (max-width: 520px) {
+    .chat { padding: 16px 12px 22px; gap: 16px; }
+    .pill { display: none; }
+    .avatar { width: 28px; height: 28px; font-size: 13px; }
+    .col { max-width: calc(100% - 38px); }
+    .dock { padding-left: 12px; padding-right: 12px; }
+    #hint { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .spinner, .dots i { animation: none; } }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <div class="mark">M</div>
+    <div class="heading"><div class="title" id="title">Mentix · 共享会话</div><div class="sub" id="sub">正在打开…</div></div>
+    <div class="pill" id="pill">连接中</div>
+  </header>
+  <main class="scroll" id="scroll"><div class="chat" id="chat"><div class="center"><p><span class="spinner"></span>正在打开邀请…</p></div></div><button class="jump" id="jump" type="button">有新消息 ↓</button></main>
+  <footer class="dock" id="dock" hidden></footer>
+  <div class="legal">这是别人从 DSH（DeepSeek Harness）会话里分享给你的页面，无需安装、无需登录。</div>
+</div>
+<noscript><p style="padding:24px">需要启用 JavaScript 才能打开这个共享页面。</p></noscript>
+<script>
+(() => {
+  'use strict'
+
+  /* mx:markdown:start */
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+  }
+
+  // Inline markdown. Everything is escaped before any tag is written, so text
+  // from the conversation can never become markup.
+  function renderInline(text) {
+    var stash = []
+    function hold(html) { stash.push(html); return '\u0000' + (stash.length - 1) + '\u0000' }
+    var s = String(text).replace(/\u0000/g, '')
+    s = s.replace(/`([^`\n]+)`/g, function (_m, code) { return hold('<code>' + escapeHtml(code) + '</code>') })
+    s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, function (_m, label, url) {
+      return hold('<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(label) + '</a>')
+    })
+    s = s.replace(/https?:\/\/[^\s<>"'`]+/g, function (found) {
+      var tail = ''
+      var cut = found.match(/[.,;:!?)\]}\u3001\u3002\uff0c\uff1b\uff1a\uff01\uff1f\uff09]+$/)
+      if (cut) { tail = cut[0]; found = found.slice(0, found.length - tail.length) }
+      if (!found) return tail
+      return hold('<a href="' + escapeHtml(found) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(found) + '</a>') + tail
+    })
+    s = escapeHtml(s)
+    s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+    s = s.replace(/(^|[^*\w])\*([^*\n]+)\*(?![*\w])/g, '$1<em>$2</em>')
+    s = s.replace(/~~([^~\n]+)~~/g, '<del>$1</del>')
+    return s.replace(/\u0000(\d+)\u0000/g, function (_m, i) { return stash[Number(i)] })
+  }
+
+  var RE_FENCE = /^\s*```\s*([A-Za-z0-9_+#.-]*)\s*$/
+  var RE_HEAD = /^(#{1,6})\s+(.*)$/
+  var RE_RULE = /^\s*([-*_])(?:\s*\1){2,}\s*$/
+  var RE_QUOTE = /^\s*>\s?(.*)$/
+  var RE_UL = /^\s*[-*+]\s+(.*)$/
+  var RE_OL = /^\s*\d+[.)]\s+(.*)$/
+
+  function renderMarkdown(source) {
+    var lines = String(source == null ? '' : source).replace(/\r\n?/g, '\n').split('\n')
+    var out = []
+    var i = 0
+    function special(line) {
+      return RE_FENCE.test(line) || RE_HEAD.test(line) || RE_RULE.test(line) || RE_QUOTE.test(line) || RE_UL.test(line) || RE_OL.test(line)
+    }
+    while (i < lines.length) {
+      var line = lines[i]
+      if (line.trim() === '') { i += 1; continue }
+      var m = RE_FENCE.exec(line)
+      if (m) {
+        var lang = m[1]
+        var body = []
+        i += 1
+        while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) { body.push(lines[i]); i += 1 }
+        i += 1
+        out.push('<div class="code"><div class="code-head"><span>' + escapeHtml(lang || '代码') + '</span>' +
+          '<button type="button" data-copy="1">复制</button></div><pre><code>' + escapeHtml(body.join('\n')) + '</code></pre></div>')
+        continue
+      }
+      m = RE_HEAD.exec(line)
+      if (m) { out.push('<div class="h h' + m[1].length + '">' + renderInline(m[2]) + '</div>'); i += 1; continue }
+      if (RE_RULE.test(line)) { out.push('<hr>'); i += 1; continue }
+      if (RE_QUOTE.test(line)) {
+        var quote = []
+        while (i < lines.length && RE_QUOTE.test(lines[i])) { quote.push(RE_QUOTE.exec(lines[i])[1]); i += 1 }
+        out.push('<blockquote>' + quote.map(renderInline).join('<br>') + '</blockquote>')
+        continue
+      }
+      var kind = RE_UL.test(line) ? 'ul' : RE_OL.test(line) ? 'ol' : ''
+      if (kind) {
+        var re = kind === 'ul' ? RE_UL : RE_OL
+        var items = []
+        while (i < lines.length && re.test(lines[i])) { items.push('<li>' + renderInline(re.exec(lines[i])[1]) + '</li>'); i += 1 }
+        out.push('<' + kind + '>' + items.join('') + '</' + kind + '>')
+        continue
+      }
+      var para = []
+      while (i < lines.length && lines[i].trim() !== '' && !special(lines[i])) { para.push(lines[i]); i += 1 }
+      if (para.length === 0) { para.push(lines[i]); i += 1 }
+      out.push('<p>' + para.map(renderInline).join('<br>') + '</p>')
+    }
+    return out.join('')
+  }
+  /* mx:markdown:end */
+
+  // ------------------------------------------------------------------ state
+  var token = (location.pathname.split('/').filter(Boolean).pop() || '')
+  var $ = function (id) { return document.getElementById(id) }
+  var el = { title: $('title'), sub: $('sub'), pill: $('pill'), scroll: $('scroll'), chat: $('chat'), dock: $('dock'), jump: $('jump') }
+  var state = {
+    data: null, built: '', sliceCount: 0, rendered: {}, stick: true, sending: false,
+    awaitingAi: 0, tmp: 0, name: '', online: true
+  }
+  try { state.name = localStorage.getItem('mentix:name') || '' } catch (_e) { state.name = '' }
+
+  function setPill(text, tone) {
+    el.pill.textContent = text
+    el.pill.className = 'pill' + (tone ? ' ' + tone : '')
+  }
+
+  function hash(text) {
+    var h = 0
+    for (var i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0
+    return Math.abs(h)
+  }
+  function avatar(role, name) {
+    if (role === 'ai') return '<div class="avatar ai">AI</div>'
+    var label = String(name || '?').trim()
+    var ch = (Array.from(label)[0] || '?').toUpperCase()
+    return '<div class="avatar" style="background:hsl(' + (hash(label) % 360) + ' 52% 42%)">' + escapeHtml(ch) + '</div>'
+  }
+  function timeLabel(at) {
+    if (!at) return ''
+    var d = new Date(at)
+    var now = new Date()
+    var hm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    return d.toDateString() === now.toDateString() ? hm : d.toLocaleDateString([], { month: 'numeric', day: 'numeric' }) + ' ' + hm
+  }
+
+  function messageHtml(m) {
+    if (m.role === 'system') return '<div class="sys" data-id="' + escapeHtml(m.key) + '">' + escapeHtml(m.text) + '</div>'
+    var name = m.author || (m.role === 'ai' ? 'AI' : m.role === 'friend' ? '你' : '发起人')
+    return '<div class="row ' + escapeHtml(m.role) + (m.pending ? ' pending' : '') + '" data-id="' + escapeHtml(m.key) + '">' +
+      avatar(m.role, name) +
+      '<div class="col"><div class="meta"><span class="name">' + escapeHtml(name) + '</span><span>' + escapeHtml(timeLabel(m.at)) + '</span></div>' +
+      '<div class="bubble md">' + renderMarkdown(m.text) + '</div></div></div>'
+  }
+
+  function nearBottom() {
+    return el.scroll.scrollHeight - el.scroll.scrollTop - el.scroll.clientHeight < 90
+  }
+  function toBottom() {
+    el.scroll.scrollTop = el.scroll.scrollHeight
+    el.jump.classList.remove('show')
+  }
+  el.scroll.addEventListener('scroll', function () {
+    state.stick = nearBottom()
+    if (state.stick) el.jump.classList.remove('show')
+  })
+  el.jump.addEventListener('click', toBottom)
+
+  // ------------------------------------------------------------- the screens
+  function showCenter(html, pill, tone) {
+    state.built = ''
+    state.rendered = {}
+    el.dock.hidden = true
+    el.dock.innerHTML = ''
+    el.chat.innerHTML = '<div class="center">' + html + '</div>'
+    setPill(pill, tone)
+  }
+
+  function modeLine(data) {
+    var host = escapeHtml(data.hostName || '对方')
+    return data.mode === 'edit'
+      ? '你可以直接说话。' + host + '、TA 的 AI 和同一次共享里的其他人都能看到，AI 会接着回应。'
+      : '你可以看到共享的上下文并留言。留言会出现在 ' + host + ' 的会话里，同一次共享里的其他人也能看到，不会触发 AI。'
+  }
+
+  function buildActive(data) {
+    state.built = data.status === 'closed' ? 'closed' : 'active'
+    state.rendered = {}
+    state.sliceCount = 0
+    var host = data.hostName || '对方'
+    el.title.textContent = data.title || '共享会话'
+    el.sub.textContent = host + (data.mode === 'edit' ? ' 邀请你加入 · 可对话' : ' 分享了这段会话 · 留言')
+    document.title = (data.title ? data.title + ' · ' : '') + 'Mentix'
+
+    var slice = data.slice || []
+    var html = '<div class="banner"><strong>' + escapeHtml(host) + '</strong> 把这段会话分享给你' +
+      (data.note ? '<div class="note">' + escapeHtml(data.note) + '</div>' : '') +
+      '<div class="mode">' + modeLine(data) + '</div></div>'
+    slice.forEach(function (message, index) {
+      var role = message.role === 'assistant' ? 'ai' : message.author ? 'peer' : 'host'
+      html += messageHtml({ key: 's' + index, role: role, author: role === 'ai' ? host + ' 的 AI' : role === 'peer' ? message.author : host, text: message.text, at: 0 })
+    })
+    html += '<div class="divider" id="divider">' + (slice.length ? '以上是共享的上下文 · 从这里开始是对话' : '这次分享没有附带会话片段 · 从这里开始是对话') + '</div>'
+    html += '<div id="thread" style="display:flex;flex-direction:column;gap:18px"></div><div id="tail"></div>'
+    el.chat.innerHTML = html
+    state.sliceCount = slice.length
+
+    if (data.status === 'closed') {
+      el.dock.hidden = false
+      el.dock.innerHTML = '<div class="dock-inner"><div class="closed-note">这次共享已经结束，会话不再更新。</div></div>'
+    } else {
+      buildComposer(data)
+    }
+    syncThread(data.thread || [])
+    toBottom()
+  }
+
+  function buildComposer(data) {
+    var host = data.hostName || '对方'
+    el.dock.hidden = false
+    el.dock.innerHTML =
+      '<div class="dock-inner"><div class="box">' +
+      '<textarea id="text" rows="1" maxlength="4000" placeholder="' +
+      escapeHtml(data.mode === 'edit' ? '给 ' + host + ' 和 TA 的 AI 发消息…' : '给 ' + host + ' 留言（不会触发 AI）…') + '"></textarea>' +
+      '<button class="send" id="send" type="button" aria-label="发送" disabled>' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>' +
+      '<div class="foot"><label>你的名字 <input id="name" type="text" maxlength="40" placeholder="可不填" value="' + escapeHtml(state.name) + '"></label>' +
+      '<span id="hint">Enter 发送 · Shift+Enter 换行</span></div></div>'
+    var text = $('text'), send = $('send'), name = $('name')
+    function grow() {
+      text.style.height = 'auto'
+      text.style.height = Math.min(text.scrollHeight, 168) + 'px'
+      send.disabled = state.sending || text.value.trim().length === 0
+    }
+    text.addEventListener('input', grow)
+    name.addEventListener('input', function () {
+      state.name = name.value
+      try { localStorage.setItem('mentix:name', state.name) } catch (_e) { /* private mode */ }
+    })
+    text.addEventListener('keydown', function (event) {
+      // Enter sends. Not while an IME (Chinese, Japanese…) is composing.
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
+        event.preventDefault()
+        submit()
+      }
+    })
+    send.addEventListener('click', submit)
+    text.focus()
+  }
+
+  function setHint(message, isError) {
+    var hint = $('hint')
+    if (!hint) return
+    hint.textContent = message
+    hint.className = isError ? 'err' : ''
+  }
+
+  function typingRow() {
+    return '<div class="typing" id="typing"><div class="avatar ai">AI</div><div class="dots"><i></i><i></i><i></i></div></div>'
+  }
+  function updateTyping() {
+    var tail = $('tail')
+    if (!tail) return
+    var waiting = state.awaitingAi && Date.now() - state.awaitingAi < 120000 && state.built === 'active'
+    var has = !!$('typing')
+    if (waiting && !has) { tail.innerHTML = typingRow(); if (state.stick) toBottom() }
+    if (!waiting && has) { tail.innerHTML = ''; state.awaitingAi = 0 }
+  }
+
+  function syncThread(thread) {
+    var box = $('thread')
+    if (!box) return
+    var present = {}
+    thread.forEach(function (m) { present[m.id] = true })
+    Array.prototype.slice.call(box.children).forEach(function (node) {
+      var id = node.getAttribute('data-id') || ''
+      if (id.indexOf('tmp-') !== 0 && !present[id]) { node.remove(); delete state.rendered[id] }
+    })
+    var added = false
+    var sawAi = false
+    thread.forEach(function (m) {
+      if (state.rendered[m.id]) return
+      var role = m.role === 'ai' ? 'ai' : m.role === 'friend' ? 'friend' : m.role === 'peer' ? 'peer' : m.role === 'system' ? 'system' : 'host'
+      box.insertAdjacentHTML('beforeend', messageHtml({ key: m.id, role: role, author: m.author, text: m.text, at: m.at }))
+      state.rendered[m.id] = true
+      added = true
+      if (role === 'ai') sawAi = true
+    })
+    if (sawAi) state.awaitingAi = 0
+    updateTyping()
+    if (added) {
+      if (state.stick) toBottom()
+      else el.jump.classList.add('show')
+    }
+  }
+
+  // --------------------------------------------------------------- sending
+  async function submit() {
+    var text = $('text')
+    var send = $('send')
+    if (!text || state.sending) return
+    var value = text.value.trim()
+    if (!value) return
+    state.sending = true
+    send.disabled = true
+    setHint('发送中…', false)
+    var key = 'tmp-' + (++state.tmp)
+    var box = $('thread')
+    box.insertAdjacentHTML('beforeend', messageHtml({ key: key, role: 'friend', author: state.name || (state.data && state.data.friend) || '你', text: value, at: Date.now(), pending: true }))
+    text.value = ''
+    text.style.height = 'auto'
+    toBottom()
+    try {
+      var response = await fetch('/api/reply', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token: token, text: value, author: state.name }),
+      })
+      var body = await response.json().catch(function () { return {} })
+      if (!response.ok) throw new Error(body.error || ('HTTP ' + response.status))
+      var temp = box.querySelector('[data-id="' + key + '"]')
+      if (temp) temp.remove()
+      if (state.data && state.data.mode === 'edit') state.awaitingAi = Date.now()
+      state.stick = true
+      syncThread(body.thread || [])
+      setHint('Enter 发送 · Shift+Enter 换行', false)
+    } catch (error) {
+      var failed = box.querySelector('[data-id="' + key + '"]')
+      if (failed) failed.remove()
+      text.value = value
+      setHint(error && error.message ? error.message : '没发出去，再试一次', true)
+    } finally {
+      state.sending = false
+      var again = $('send')
+      if (again) again.disabled = !$('text') || $('text').value.trim().length === 0
+      var field = $('text')
+      if (field) { field.style.height = 'auto'; field.style.height = Math.min(field.scrollHeight, 168) + 'px'; field.focus() }
+    }
+  }
+
+  // --------------------------------------------------------------- copy code
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text)
+    return new Promise(function (resolve, reject) {
+      var area = document.createElement('textarea')
+      area.value = text
+      area.style.position = 'fixed'
+      area.style.opacity = '0'
+      document.body.appendChild(area)
+      area.select()
+      try { document.execCommand('copy') ? resolve() : reject(new Error('copy failed')) } catch (error) { reject(error) } finally { area.remove() }
+    })
+  }
+  el.chat.addEventListener('click', function (event) {
+    var button = event.target && event.target.closest ? event.target.closest('[data-copy]') : null
+    if (!button) return
+    var code = button.closest('.code')
+    var source = code ? code.querySelector('pre code') : null
+    if (!source) return
+    copyText(source.textContent || '').then(function () {
+      button.textContent = '已复制'
+      setTimeout(function () { button.textContent = '复制' }, 1500)
+    }, function () {
+      button.textContent = '复制失败'
+      setTimeout(function () { button.textContent = '复制' }, 1500)
+    })
+  })
+
+  // ---------------------------------------------------------------- polling
+  async function refresh() {
+    try {
+      var response = await fetch('/api/thread?token=' + encodeURIComponent(token), { cache: 'no-store' })
+      var body = await response.json().catch(function () { return {} })
+      state.online = true
+      if (!response.ok) {
+        state.data = null
+        showCenter('<div class="big">🙈</div><h2>' + escapeHtml(body.error || '这个邀请链接已经无效。') + '</h2><p>请向邀请你的人要一个新的链接。</p>', '链接无效', 'off')
+        el.title.textContent = 'Mentix · 共享会话'
+        el.sub.textContent = ''
+        return
+      }
+      var data = body
+      var previous = state.data
+      state.data = data
+      if (data.status === 'pending') {
+        el.title.textContent = '共享会话'
+        el.sub.textContent = (data.hostName || '对方') + ' 想和你共享一段会话'
+        if (state.built !== 'pending') {
+          showCenter('<div class="big">⏳</div><h2>' + escapeHtml(data.hostName || '对方') + ' 想和你共享一段会话</h2>' +
+            (data.note ? '<div class="note">' + escapeHtml(data.note) + '</div>' : '') +
+            '<p><span class="spinner"></span>发起人正在确认要分享的内容，确认后这里会自动打开。</p>', '等待确认', 'warn')
+          state.built = 'pending'
+        }
+        return
+      }
+      var kind = data.status === 'closed' ? 'closed' : 'active'
+      if (state.built !== kind || !previous) {
+        buildActive(data)
+      } else {
+        syncThread(data.thread || [])
+      }
+      setPill(kind === 'closed' ? '已结束' : data.mode === 'edit' ? '可对话' : '留言', kind === 'closed' ? 'off' : 'ok')
+    } catch (_error) {
+      state.online = false
+      setPill('连接断开，重试中', 'warn')
+    }
+  }
+
+  function loop() {
+    refresh().finally(function () { setTimeout(loop, document.hidden ? 5000 : 1500) })
+  }
+  loop()
+})()
+</script>
+</body>
+</html>

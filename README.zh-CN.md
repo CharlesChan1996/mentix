@@ -1,173 +1,153 @@
 # Mentix
 
 [![CI](https://github.com/CharlesChan1996/mentix/actions/workflows/ci.yml/badge.svg)](https://github.com/CharlesChan1996/mentix/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/@mentix/cli.svg)](https://www.npmjs.com/package/@mentix/cli)
+[![npm](https://img.shields.io/npm/v/@mentix/dsh.svg)](https://www.npmjs.com/package/@mentix/dsh)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
 _[English](./README.md)_
 
-**把一个真实的人直接拉进你正在进行的 AI agent 会话。不用下载文件，不用重新解释上下文。**
+**把一位真人请进你的 AI agent 会话。对方打开一个链接，读到整段对话，并且能和你、和你的 agent 一起聊。**
 
-Mentix 让你在 AI agent 对话里直接 `@` 一个人。对方收到通知，打开一个链接，就能看到你正在做的事。你不需要导出任何东西，也不需要再讲一遍。
+不用导出，不用粘贴，不用重新解释背景。Mentix 目前以 [DeepSeek Harness](https://deepseek.com/en/harness/)（DSH）插件的形式发布。
 
-## 要解决的问题
+<p align="center">
+  <img src="./docs/images/guest-chat-light.png" alt="对方打开的页面：共享的上下文、另一位访客的留言、agent 的回答和输入框" width="760">
+</p>
+<p align="center"><sub>同事看到的页面。图中是一段示例对话。</sub></p>
 
-很多人已经在用 AI agent 协作，但人和人之间的交接还靠手动。生成一份东西，下载下来，发给同事。对方再粘贴进自己的会话，还要你重新解释背景。Agent 待在中间，连接两个人的工作仍然由人来完成。
+## 它能做什么
 
-Mentix 想补上这个缺口。直接 @ 一个人的名字，对方收到提醒，进入共享的上下文。
+- **从 DSH 共享一段对话。** 你对 agent 说「把 Bob 拉进来」。输入框上方出现 **Mentix** 栏。你查看要共享内容的预览，确认，复制链接。
+- **对方打开的是一个聊天页面。** 共享的上下文显示成对话，支持 Markdown 和代码块。对方不用注册，也不用安装任何东西。页面跟随设备的浅色或深色主题，手机上也能用。
+- **两种参与方式。**
+  - _只读 · 留言。_ 对方可以看和留言。由你决定什么时候交给 agent。
+  - _可对话 · AI 回应。_ 对方的消息会交给你的 agent，回答出现在对方的页面里。
+- **多人同时参与。** 同一个会话可以共享给很多人。他们、你和 agent 在同一条时间线上聊。
+- **默认安全。** 每次共享都由你确认。默认只共享最近 3 轮。API Key、Token 和家目录路径会被去掉。
 
-## 目前已经跑通的部分
+## 安装
 
-当前版本的范围刻意收得很窄：一个 agent 客户端，一条核心闭环，先做扎实。
+需要 DSH 0.2 或更新的版本。
 
-- **四个 MCP 工具**：发起方的 agent 用 `mention_user` 邀请一个人，用 `get_replies` 读取回复。接收方的 agent 用 `open_mention` 把分享的对话带进自己的会话，用 `reply_to_mention` 回复。已在 [Hermes Agent](https://github.com/NousResearch/hermes-agent) 上测试，理论上能接入任何标准的 MCP stdio 客户端。
-- **真实的会话上下文**：在 Hermes 里 @ 人时，会带上当前这段对话最近几轮的内容。Mentix 按会话 ID 找到这段对话，以只读方式从 Hermes 自己的会话库读取。工具调用和工具输出不会分享出去。
-- **你来决定对方的权限**：和分享在线文档一样，对方可以拿到一份副本（默认），也可以直接在你的会话里协作。权限按每个邀请链接设置，由你来定，agent 无法设置。
-- **回复回到 agent**：agent 用 `get_replies` 读到对方的回复，接着往下做。每条回复都标明作者和对应链接的权限。copy 权限下，agent 把回复当作评论，按回复内容行动前会先问你。
-- **接收方不需要账号**：有邀请链接就能查看和回复。只有发起方需要登录（GitHub OAuth Device Flow）。
-- **默认最小范围**：默认只分享最近几轮对话。发出前必须由发起方确认预览内容。
-- **每一跳都做脱敏**：API Key、Token 和本地文件路径在离开你的机器前就会被清理，relay 端会再检查一遍。
+**从插件页安装**（DSH 桌面版和网页版）
 
-0.2 版本做过真实 Hermes Agent 的端到端测试：一个会话 @ 了一个人，另一个 Hermes 会话打开链接并回复，第一个 agent 读到回复后接着往下做。0.1 版本还用真实的 GitHub 登录和两台独立机器测试过。
+1. 点侧边栏的 **Plugins（插件）**，再点 **Add plugin（添加插件）**。
+2. 输入 `@mentix/dsh`，点 **Install（安装）**。
+3. 点 **Enable now（立即启用）**。输入框上方会出现 **Mentix** 栏。没有出现时，重启 DSH。
 
-## 计划要做的事
+DSH 用 pnpm 安装插件。插件页提示找不到 pnpm 时，运行一次 `npm install --global pnpm`。
 
-- **relay 端身份校验**：完成后才适合运行公共 relay。
-- **直接投递到 Hermes**：edit 权限的消息直接进入你的会话；点击通知后，自动新建一个带分享内容的会话。
-- **支持更多客户端**：Codex、Claude Code 和其他 MCP 客户端，包括读取它们的会话历史。
-- **relay 持久化存储**：relay 重启后，进行中的会话不会丢失。
-- **更丰富的协作方式**：实时共同编辑、对方离线时走邮件或 IM 通知、接入会议和任务跟踪。
+**用命令行安装**
 
-完整路线图见 [docs/architecture.md](./docs/architecture.md#roadmap)。
+```bash
+npx @deepseek-ai/dsh plugin --profile desktop add @mentix/dsh
+```
+
+用 `dsh web` 的话，把 `--profile desktop` 换成 `--profile web`。装完重启 DSH。
+
+**用发布页的安装包**
+
+从[最新发布页](https://github.com/CharlesChan1996/mentix/releases/latest)下载 `mentix-dsh-0.2.3.tgz`。放在路径里没有空格的文件夹，然后运行：
+
+```bash
+npx @deepseek-ai/dsh plugin --profile desktop add ./mentix-dsh-0.2.3.tgz
+```
+
+也可以直接用发布页的地址安装：
+
+```bash
+npx @deepseek-ai/dsh plugin --profile desktop add https://github.com/CharlesChan1996/mentix/releases/download/v0.2.3/mentix-dsh-0.2.3.tgz
+```
+
+卸载用 `npx @deepseek-ai/dsh plugin --profile desktop remove @mentix/dsh`。
+
+## 共享一段对话
+
+1. 在 DSH 会话里对 agent 说：_「把 Bob 拉进来看看这份方案」_。
+2. 打开输入框上方的 **Mentix** 栏，查看预览。预览是最近 3 轮对话。
+3. 选择权限，点 **确认共享**。链接在你确认之后才会生效。agent 不能替你确认。
+4. 点 **复制链接**，发给 Bob。
+5. Bob 在浏览器里打开链接。在可对话模式下，他的消息会到达你的 agent，回答出现在他的页面里。
+6. 聊完点栏里的 **结束共享**，链接立即失效。
+
+### 谁能打开链接
+
+插件会在你的电脑上启动一个小的网页服务。链接形如 `http://192.168.1.23:18765/i/<token>`。
+
+- 在同一个局域网里，链接可以直接使用。
+- 对方在另一个网络时，用内网穿透（Cloudflare Tunnel、Tailscale、ngrok）转发端口，并在插件配置里填 `publicUrl`。
+- Windows 弹出防火墙提示时，请允许 DSH 访问专用网络，否则页面打不开。
+
+完整说明和配置见 [`plugins/dsh`](./plugins/dsh/README.zh-CN.md)。
+
+## 工作方式
+
+```
+ 你的 DSH ── Mentix 插件 ──┬── Mentix 栏（预览、确认、链接、回复）
+                           ├── agent 工具：share_to_friend、mentix_threads
+                           └── 邀请页服务（你电脑上的一个小网页服务）
+                                        │  http，一个人一个链接
+                                        ▼
+                                  对方的浏览器
+```
+
+插件读取会话，生成最近几轮的脱敏快照，放在邀请页上。在可对话模式下，它把对方的消息交给你的 agent，再把回答抄回页面。共享记录保存在 `~/.mentix/shares.json`。除了对方浏览器请求的内容，没有任何东西离开你的电脑。
+
+更多见 [docs/architecture.md](./docs/architecture.md)。
+
+## 安全
+
+- 每次共享都由你确认。新建的共享处于待确认状态，确认前链接什么都不显示。
+- 共享的是用户和 AI 的文本快照。系统提示、工具调用和工具结果留在你的电脑上。
+- 共享内容、对方的回复和转给 agent 的消息，都会去掉 API Key、Token、私钥和家目录路径。
+- 对方可以读和发消息，不能在你的电脑上运行任何东西。
+- 在可对话模式下，对方的消息会到达你的 agent。消息会标明来自一位真人，agent 也被告知运行命令前先问你。这是写给模型的指令。请保持审批提示开启，只对信任的人使用可对话模式。
+- 每个共享有独立的随机 token。链接走普通 HTTP，请在信任的网络里使用，或者在前面加一层带 HTTPS 的穿透。
+
+完整说明见 [SECURITY.md](./SECURITY.md)。
 
 ## 当前状态
 
-项目刚起步，变化较快。0.2 版本有以下限制，使用前请留意：
+版本 0.2.3。能用，也还很年轻。
 
-- 目前没有公共 relay。`mentix relay` 可以在本机启动一个。要给其他人用，参考[自部署指南](./docs/self-hosting.md)。
-- relay 直接采信客户端上报的身份。请只在可信网络中运行。详见 [SECURITY.md](./SECURITY.md)。
-- relay 使用内存存储，重启会丢失进行中的会话。
-- 回复进入你的 agent 后，是另一个人写的文字，可能会试图影响 agent 的行为。请保持 agent 客户端的审批提示开启，edit 权限只给你愿意让他用你终端的人。
+- 链接在你的电脑和 DSH 运行、并且对方能访问时可用。
+- 还没有联系人、输入框里的 `@` 补全和通知。链接由你发给对方。
+- 插件自带一个小的网页服务。这是第一个版本，服务和插件是一体的。
 
-## 两分钟体验
+## 路线图：Mentix 0.3
 
-需要 Node.js 20 或更高版本。不需要 agent，也不需要 GitHub 账号。在一台电脑上开三个终端，一个人扮演两个角色。以下命令适用于 macOS、Linux 和 WSL。
+Mentix 0.3 把它拆成一个服务和一组插件。
 
-```bash
-npm install -g @mentix/cli
-```
+- **Mentix 服务。** 一个人用一条命令（`npx @mentix/server`）为整个网络启动。它保存人员目录、联系人、共享的时间线、收件箱和邀请页。
+- **插件，每个 agent harness 一个。** 插件连到服务，在输入框里加上联系人的 `@` 补全和分享卡片，通知接收方，并把共享的对话在接收方自己的应用里打开成一个会话。
+- **顺序。** 先做 DSH，接着是 Hermes Agent，再往后通过 MCP 支持 Claude Code 和 Codex。
+- 插件会自动在局域网里找到服务。用户装两样东西：每个网络装一次服务，每台电脑装一个插件。
+- 公网服务排在局域网版本跑通之后。
 
-**终端 1：启动 relay。**
+这些是计划，没有日期。设计见 [docs/architecture.md](./docs/architecture.md#mentix-03-a-server-and-plugins)。
 
-```bash
-mentix relay
-```
+## 仓库结构
 
-**终端 2：Alice 用测试身份登录，启动 daemon。** `MENTIX_HOME` 让测试身份和真实登录分开存放。
+这个结构就是 0.3 要用的结构。标注「计划」的目录现在还不存在。
 
-```bash
-export MENTIX_HOME=/tmp/mentix-alice
-mentix login --dev --name alice
-mentix daemon start
-```
+| 路径              | 内容                                             | 状态                                |
+| ----------------- | ------------------------------------------------ | ----------------------------------- |
+| `plugins/dsh`     | `@mentix/dsh`，DeepSeek Harness 插件             | **已发布**（0.2.3，自带邀请页服务） |
+| `packages/common` | `@mentix/common`，共享的类型、脱敏和签名工具     | 已发布，0.3 里会扩充                |
+| `packages/server` | `@mentix/server`，Mentix 服务                    | 0.3 计划                            |
+| `packages/client` | `@mentix/client`，插件连接服务用的 SDK           | 0.3 计划                            |
+| `plugins/hermes`  | Hermes Agent 插件                                | 计划                                |
+| `plugins/mcp`     | 给 Claude Code、Codex 等 MCP 客户端用的 MCP 服务 | 计划                                |
+| `docs`            | 架构说明，维护者的发布说明                       |                                     |
 
-**终端 3：Alice @ Bob。** 她的 agent 通过 MCP 发起的也是同一个调用。
+## 早期版本
 
-```bash
-mentix mention bob "Can you review the rollout plan before 3pm?"
-```
-
-终端 2 会展示即将分享的内容和 Bob 的权限，等你确认。输入 `y` 按 copy 权限发出，输入 `edit` 则给 Bob edit 权限。终端 3 会打印会话 ID 和邀请链接。
-
-**终端 3：Bob 打开链接。** 他没有账号。
-
-```bash
-mentix attach "<邀请链接>" --name bob
-```
-
-输入回复后按回车。回复会出现在终端 2 Alice 的 daemon 里。Alice 用 `mentix reply <会话 ID> "..."` 回复。
-
-## 快速开始
-
-需要 Node.js 20 或更高版本。
-
-**1. 部署一个 relay**，你和要邀请的人共用一个即可。在大家都能访问的任意一台机器上运行 `mentix relay` 就够了。如果是和同一局域网的同事试用，参考[局域网快速上手](./docs/self-hosting.md#quick-start-on-a-local-network)（英文）。然后所有人都指向它：
-
-```bash
-export MENTIX_RELAY_URL=wss://relay.example.com/ws
-```
-
-**2. 发起方：安装、登录、启动 daemon。**
-
-```bash
-npm install -g @mentix/cli
-mentix login            # GitHub Device Flow 登录；本地测试可加 --dev
-mentix daemon start     # 在单独的终端里保持运行
-```
-
-**3. 发起方：接入 agent。** 以 [Hermes Agent](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp) 为例，在 MCP 配置里加上：
-
-```yaml
-mcp_servers:
-  mentix:
-    command: 'npx'
-    args: ['-y', '@mentix/mcp-server']
-    env:
-      MENTIX_HISTORY_SOURCE: 'hermes'
-```
-
-`MENTIX_HISTORY_SOURCE: hermes` 会分享当前 Hermes 对话最近几轮的内容，需要 Node.js 22.13 或更高版本。不加这一项，就只分享 agent 写的那条说明。用 `hermes chat --pass-session-id` 启动 Hermes，agent 会知道自己的会话 ID，Mentix 就能准确分享当前这段对话；不加的话，分享的是最近有消息的那个会话。
-
-其他支持标准 stdio MCP 的客户端，接入方式相同，但暂时不支持读取会话历史。具体配置字段请查对应客户端的文档。
-
-**4. @ 一个人。** 让 agent 提及某个人，比如："请 octocat 帮忙看一下这个方案，等他回复。" daemon 会展示即将分享的内容，等你确认。对方在线会收到通知；不在线的话，你会拿到一个邀请链接，发给对方即可。
-
-预览里还会显示对方的**权限**，和分享在线文档类似：
-
-- `copy`（默认）：对方拿到一份副本，在自己的 agent 里接着做。对方的回复作为评论回到你的 agent。
-- `edit`：对方直接在你的会话里协作。你的 agent 可以按对方的消息执行操作，但仍受 agent 客户端自身审批规则的约束。只授予你信得过、愿意让他用你终端的人。
-
-用 `mentix config set access copy` 或 `edit` 设置默认权限。只想改某一次，在确认提示时输入 `edit` 或 `copy`，或者运行 `mentix approve --access edit`。agent 无法自行设置权限。
-
-**5. 接收方：打开链接。** 不需要账号。在终端里：
-
-```bash
-npm install -g @mentix/cli
-mentix attach "<邀请链接>" --name Bob
-```
-
-输入回复后按回车发送。
-
-也可以在自己的 agent 里打开，前提是配置了 Mentix 的 MCP 服务器。接收方不需要运行 daemon，只要填 relay 地址和显示名：
-
-```yaml
-mcp_servers:
-  mentix:
-    command: 'npx'
-    args: ['-y', '@mentix/mcp-server']
-    env:
-      MENTIX_RELAY_URL: 'wss://relay.example.com/ws'
-      MENTIX_DISPLAY_NAME: 'bob'
-```
-
-然后对 agent 说："打开这个 Mentix 链接：mentix://..."。agent 会用 `open_mention` 把分享的对话带进自己的会话，再用 `reply_to_mention` 回复。
-
-**6. 发起方：读取回复。** 你的 agent 用 `get_replies` 读到回复后接着往下做。你也可以用 `mentix reply <会话 ID> "..."` 手动回复。
-
-## 文档
-
-- [架构说明](./docs/architecture.md)：组件、协议、设计原则、路线图
-- [自部署指南](./docs/self-hosting.md)：部署 relay、配置项说明
-- [安全策略](./SECURITY.md)：安全模型、已知限制、漏洞报告方式
-- [贡献指南](./CONTRIBUTING.md)：开发环境搭建、PR 规范
-- [更新日志](./CHANGELOG.md)
-
-文档目前以英文为主。
+Mentix 0.2 是一个命令行工具、一个 MCP 服务和一个中继：`@mentix/cli`、`@mentix/mcp-server` 和 `@mentix/relay-server`，版本都是 0.2.0。它们还在 npm 上，源码在 [`v0.2.0` 标签](https://github.com/CharlesChan1996/mentix/tree/v0.2.0)里。它们不再在这里继续开发。DSH 插件和 Mentix 0.3 会接替它们。
 
 ## 参与贡献
 
-如果你对以下任何一件事感兴趣，欢迎提 issue 或 PR：接入新的客户端、实现 relay 端身份校验、搭建持久化存储，或者试用后告诉我们哪里出了问题。项目还在早期，讨论方向和写代码一样有价值。请先阅读 [CONTRIBUTING.md](./CONTRIBUTING.md)。
+欢迎提 issue 和 pull request。一个新的 harness 插件、在其他平台上的测试、或者一份「哪里坏了」的报告，都有帮助。请从 [CONTRIBUTING.md](./CONTRIBUTING.md) 开始。
 
-## 协议
+## 许可证
 
 [MIT](./LICENSE)

@@ -1,165 +1,119 @@
 # Architecture
 
-This document describes how Mentix works today (0.2) and where it is going. It is the reference that code comments point to.
+This page describes how Mentix works today (the DSH plugin, 0.2.x), what the next version looks like (0.3), and how the repository is laid out so that the next version fits without a move.
 
-## Overview
+## Today: the DSH plugin (0.2.x)
 
-A mention involves four pieces:
+One package, `@mentix/dsh` (`plugins/dsh`). The server part and the plugin part are one piece.
 
 ```
- Sender's machine                                 Receiver's machine
-┌──────────────────────────────┐                  ┌──────────────────────────────┐
-│ Agent harness (Hermes)       │                  │ mentix attach <link>         │
-│   │ MCP (stdio)              │                  │   or their agent, with       │
-│   ▼                          │                  │   open_mention and           │
-│ @mentix/mcp-server           │                  │   reply_to_mention           │
-│   │ HTTP 127.0.0.1:8765      │                  │ (no login needed)            │
-│   ▼                          │                  └───────────────┬──────────────┘
-│ mentix daemon                │                                  │ WebSocket or HTTP
-│  - sanitize                  │      WebSocket                   ▼
-│  - scope the slice           ├───────────────────────────────► relay (self-hosted)
-│  - human preview step        │
-│  - sign with Ed25519         │
-│  - inbox for replies         │
-└──────────────────────────────┘
+ DSH host process                                         guest's browser
+┌───────────────────────────────────────────────┐          ┌──────────────────┐
+│ @mentix/dsh (host half)                        │          │ invite page      │
+│   agent tools   share_to_friend                │  http    │ (guest.html)     │
+│                 mentix_threads                 │◄────────►│ chat view,       │
+│   share store   ~/.mentix/shares.json          │  one     │ Markdown, theme  │
+│   invite server 0.0.0.0:18765  /i/<token>      │  link    └──────────────────┘
+│   agent bridge  agent.followup, session/event  │  per
+│   panel API     /api/mentix/*  (Connection)    │  person
+└───────────────▲───────────────────────────────┘
+                │ Connection fetch routes (works on Desktop and web)
+┌───────────────┴───────────────┐
+│ @mentix/dsh (client half)      │
+│   the Mentix bar above the     │
+│   message box (client.js)      │
+└────────────────────────────────┘
 ```
 
-| Component      | Package                  | Responsibility                                                                                                                                                      |
-| -------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| MCP server     | `@mentix/mcp-server`     | Sender tools `mention_user` and `get_replies`, receiver tools `open_mention` and `reply_to_mention`. Reads the harness conversation when enabled.                   |
-| Daemon         | `@mentix/cli`            | Sanitizes, builds the scoped slice, holds the mention for human approval, signs and sends it. Keeps an inbox of replies for `get_replies`, and shows notifications. |
-| Relay          | `@mentix/relay-server`   | Routes mentions, mints invite links, delivers the slice and replies, and marks each reply with its link's access. Sanitizes again.                                  |
-| Receiver CLI   | `@mentix/cli` (`attach`) | Opens an invite link, prints the slice, sends and receives replies.                                                                                                 |
-| Shared library | `@mentix/common`         | Wire types, sanitizer, context slicer, signing, access levels. No I/O.                                                                                              |
+**Host half** (`index.js`, `store.js`, `protocol.js`, `guest-server.js`)
 
-On the sender's side, the MCP server never talks to the relay directly. The daemon is the single place that owns the approval step and the relay connection, which keeps the MCP adapter small and keeps the approval step impossible to skip from the harness side. The receiver tools are the exception: a receiver runs no daemon, so `open_mention` and `reply_to_mention` call the relay's HTTP API with the invite token.
+- Registers two agent tools. `share_to_friend` prepares a share. `mentix_threads` lets the agent read what guests wrote.
+- Builds the snapshot of the last turns from the session event log. It keeps only text that a person typed and text the model wrote. It removes secrets and home folder paths (`protocol.js`).
+- Keeps every share as a JSON record in `~/.mentix/shares.json` (`store.js`).
+- Runs a small HTTP server for the invite page (`guest-server.js`). It tries `guestPort` (18765) and the next nine ports.
+- Passes a guest's message to the agent with `agent.followup`, marked as coming from a real person. Listens to `session/event` and copies the agent's answers and the host's messages to the shared timeline.
+- Answers the panel through exact routes on Connection's fetch channel, so the panel works in DSH Desktop and in the web version. Only the owner's page can call them.
 
-## Message flow
+**Client half** (`client.js`)
 
-### Sending a mention
+- Adds the Mentix bar to the `conversation.input.dock` slot. It shows pending shares with a preview, the access choice, the link, the thread, and the buttons to confirm, reply, ask the agent, and end the share.
 
-1. The agent calls `mention_user` with a contact and a note. The session id is optional.
-2. The MCP server sanitizes the note. If a history source is enabled, it reads the current conversation from the harness. It forwards both to the daemon (`POST /mention`).
-3. The daemon sanitizes again, builds the scoped slice, and holds it as a pending mention.
-4. The sender approves the preview, either at the daemon's interactive prompt or with `mentix approve <id>`.
-5. The daemon signs a `MENTION_SEND` and sends it to the relay.
-6. The relay verifies the signature, checks `slice_preview_approved`, sanitizes a third time, stores the session, and mints a one-time invite token.
-7. The relay sends `MENTION_PUSH` to the recipient if they are connected, and always echoes it back to the sender with the real invite link.
+**Invite page** (`guest.html`)
 
-### Viewing and replying
+- One file, no external requests. It polls `/api/thread` and posts to `/api/reply`. It renders Markdown and code blocks with a small renderer that escapes everything first.
 
-1. The receiver runs `mentix attach <invite-link>`. No login is required.
-2. The relay resolves the session from the invite token and streams the slice as `SESSION_TRACE_STREAM` messages.
-3. Either side can send `SESSION_REPLY`. The relay sanitizes it, appends it to the session, and forwards it as `SESSION_REPLY_PUSH` if the other side is connected.
-4. A receiver's agent can do the same without a terminal: `open_mention` brings the shared conversation into the receiver's own agent session, and `reply_to_mention` answers. Both use the relay's HTTP API with the invite token.
-5. The sender's daemon keeps incoming replies in an inbox. The agent reads them with `get_replies` (`GET /replies`), which can wait up to 60 seconds for one to arrive. Each reply is returned once.
+### Shared timeline
 
-## Protocol
+All active shares of one session form one conversation. A message from a guest, the agent's answers and the host's messages are written to the timeline of every share in that session. Each guest's page shows their own messages on the right and other guests' messages with a name and a different colour. A guest message carries the id of the share it came from, and the page never receives that id.
 
-All messages are JSON over WebSocket with this envelope:
+### Design invariants
 
-```ts
-interface WSMessage<T> {
-  type: MessageType;
-  payload: T;
-  signature?: string; // Ed25519 over JSON.stringify(payload), base64
-  timestamp: number;
-}
+These protect the people on both ends. A change that weakens one needs an issue and a discussion first.
+
+1. Nothing is shared until the host has seen a preview and confirmed. The agent cannot confirm.
+2. Sharing is scoped by default: the last 3 turns, user and assistant text only.
+3. Secrets and home folder paths are removed from shared text, from guest replies, and from messages passed to the agent.
+4. A guest can read and write messages. A guest message never runs anything by itself. When it reaches the agent, it is marked as coming from a real person, and the agent is told to ask the host before running commands.
+5. Only the host grants two-way access, in the panel.
+6. Every share has its own random token. Ending a share disables the link at once.
+
+## Mentix 0.3: a server and plugins
+
+0.3 pulls the server part out of the plugin. Users install two things: the Mentix server once per network, and a plugin on each computer.
+
+```
+ harness plugin (DSH, Hermes, MCP)   ← the interface of one harness
+        │  @mentix/client
+        ▼
+ Mentix server  (one per network)    ← people, contacts, shared timelines, inbox, invite pages
+        ▲
+        │  http
+ guest's browser
 ```
 
-| Type                                   | Direction        | Purpose                                                  |
-| -------------------------------------- | ---------------- | -------------------------------------------------------- |
-| `CLIENT_AUTH` / `CLIENT_AUTH_ACK`      | daemon ↔ relay   | Register identity and public key                         |
-| `MENTION_SEND`                         | daemon → relay   | An approved mention                                      |
-| `MENTION_PUSH`                         | relay → daemon   | Notify the recipient; echo the invite link to the sender |
-| `SESSION_ATTACH`                       | receiver → relay | Open a session with an invite token                      |
-| `SESSION_TRACE_STREAM`                 | relay → receiver | One message of the shared slice                          |
-| `SESSION_REPLY` / `SESSION_REPLY_PUSH` | either side      | Follow-up replies                                        |
-| `HEARTBEAT_PING` / `HEARTBEAT_PONG`    | daemon ↔ relay   | Keepalive                                                |
+**Mentix server** (`packages/server`)
 
-Types are defined in `packages/common/src/types.ts`. A `SESSION_REPLY_PUSH` to the sender carries `access`: the access of the invite link the reply came through.
+- Starts with one command. Listens on one fixed, uncommon port, so it does not collide with other applications. Announces itself on the local network.
+- Identity is a key pair made on first use, plus a name that is unique on that server. No account at a third party.
+- Keeps the people directory with presence, contacts, shared timelines, the inbox for people who are offline, and the invite pages. Data lives in SQLite.
+- Knows nothing about any harness. It handles people, snapshots and messages.
 
-The relay also serves a small HTTP API for receivers' agents. The invite token is the credential, as on the WebSocket.
+**Client SDK** (`packages/client`)
 
-| Endpoint             | Body                                | Returns                                                        |
-| -------------------- | ----------------------------------- | -------------------------------------------------------------- |
-| `POST /invite/open`  | `{ invite_token }`                  | The owner, access level, note, and the session's messages      |
-| `POST /invite/reply` | `{ invite_token, author, content }` | `{ sent: true, session_id }`. Delivered like a `SESSION_REPLY` |
-| `GET /healthz`       |                                     | `{ status: "ok" }`                                             |
+- Finds the server (remembered address, local network announcement, scan, or a typed address), keeps the connection, and sends requests. Every plugin uses it.
 
-### Local daemon API
+**Harness plugins** (`plugins/*`)
 
-The daemon listens on `127.0.0.1` only (port 8765 by default). The MCP server and the CLI use it.
+Each plugin does four things for its harness and nothing else:
 
-| Endpoint                         | Used by                      | Purpose                                                     |
-| -------------------------------- | ---------------------------- | ----------------------------------------------------------- |
-| `POST /mention`                  | MCP server, `mentix mention` | Holds a mention until it is approved                        |
-| `GET /pending`                   | `mentix approve`             | Lists mentions waiting for approval                         |
-| `POST /approve/:id`              | `mentix approve`             | Approves one. An optional `{ access }` overrides its access |
-| `POST /reply`                    | `mentix reply`               | Sends a reply in a session you started                      |
-| `GET /replies?session_id=&wait=` | `get_replies`                | Returns unread replies, each once. Waits up to 60 seconds   |
+1. Read the current session and build a snapshot.
+2. Import a received snapshot as a session in the harness.
+3. The interface: `@` completion for contacts, the share card, a panel, notifications.
+4. In two-way mode, pass a guest's message into the running session and send the agent's answers back.
 
-## Context sharing
+**Snapshot.** A snapshot (`mentix.snapshot/v1`) holds user and assistant text with the author of each message and the names of the tools used. It holds no system prompt, no tool arguments and no tool output. Every plugin exports and imports the same format, so a conversation can move between harnesses.
 
-Sharing is scoped by default: the last 3 turns, without the system prompt. A notice is added at the top of the slice so the receiver knows it is partial. Full history is shared only when the caller passes `share_mode: "full"`, and it still goes through the preview step.
+**Order of work.** DSH plugin first. Hermes Agent next. Claude Code and Codex through an MCP plugin after that. A service on the public internet comes after the local network version works.
 
-### Where the history comes from
+## Repository layout
 
-Reading the conversation is opt-in, per harness. Without a history source, the share is the note the agent passed to `mention_user`.
+```
+mentix/
+├─ plugins/                one folder per harness
+│  ├─ dsh/                 @mentix/dsh           shipped (0.2.3)
+│  ├─ hermes/              planned
+│  └─ mcp/                 planned (Claude Code, Codex, other MCP clients)
+├─ packages/               code that does not belong to one harness
+│  ├─ common/              @mentix/common        shipped
+│  ├─ server/              @mentix/server        planned (0.3)
+│  └─ client/              @mentix/client        planned (0.3)
+└─ docs/
+```
 
-| Source | Setting                        | How it works                                                                                                                                                                                      |
-| ------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hermes | `MENTIX_HISTORY_SOURCE=hermes` | Opens `$HERMES_HOME/state.db` (default `~/.hermes/state.db`) read-only. Reads the session named by `harness_session_id`, or the most recent one. User and assistant text only. Needs Node 22.13+. |
+Rules for the layout:
 
-The agent can pass its own session ID as `harness_session_id`. Hermes puts it in the system prompt when started with `hermes chat --pass-session-id`, and Mentix then reads that exact session. Without it, or when the ID is not in the database, Mentix takes the session with the most recent message, which can be the wrong one when several Hermes sessions are running. Archived and hidden sessions are never picked as the most recent one. The preview names the session that was picked and how.
-
-Tool calls and tool output are never read. Each message is cut at 4,000 characters, and a full share is capped at 100 messages.
-
-## Access
-
-The sender decides what the receiver may do, like sharing permissions on a document.
-
-| Access           | The receiver                                                                  | The sender's agent                                                                               |
-| ---------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `copy` (default) | Gets their own copy. Works on it in their own agent session (`open_mention`). | Sees their replies as comments from another person, to ask the user about before acting on.      |
-| `edit`           | Works in the sender's session. Their messages are requests to it.             | May carry out their requests as it would the user's, within the harness's normal approval rules. |
-
-Access belongs to each invite link, not to the session. The relay marks every reply with the access of the link it came through, so a later edit invite on the same session never upgrades an earlier copy link.
-
-The access level is set by the human sender. `mentix config set access copy|edit` sets the default. The preview shows the access for each mention, and the sender can change it at approval (type `edit` or `copy` at the prompt, or `mentix approve --access edit`). `mention_user` has no access parameter, so the agent cannot grant edit access by itself.
-
-In 0.2, an edit-access message reaches the sender's agent when the agent calls `get_replies`. Delivering it straight into the sender's Hermes session, without waiting for the agent to ask, is planned (see Roadmap). The protocol already carries the access level, so that change does not affect the wire format.
-
-## Identity
-
-- **Sender:** GitHub OAuth Device Flow. The CLI stores the GitHub identity and a freshly generated Ed25519 key pair locally. `--dev` creates a local-only identity for testing.
-- **Receiver:** no account. An invite link is enough to view and reply. A receiver who has not logged in is a pending recipient, identified only by the contact hint and the invite token.
-
-## Notifications
-
-The daemon fires a desktop notification and a terminal bell (BEL plus OSC 9, supported by iTerm2, Kitty, WezTerm, and Windows Terminal). Environment detection (CLI vs. IDE terminal) is in place for adaptive delivery later.
-
-## Design invariants
-
-These protect both people in a mention. Changes that weaken one need an issue and a discussion first.
-
-1. **Preview before the first share.** Nothing leaves the sender's machine until they approve it. The relay independently rejects unapproved mentions.
-2. **Scoped by default.** Full history only on explicit request.
-3. **Sanitize at every hop.** MCP server, daemon, and relay each run the sanitizer. No single layer is trusted.
-4. **Replies are comments, unless the sender grants edit access.** A reply is appended text and never runs anything by itself. The sender's agent sees it only when it calls `get_replies`, wrapped and labeled with the receiver's name and access level. With copy access, the agent treats it as information and asks the user before acting on a request in it. With edit access, the agent may act on it as on the user's own requests, under the harness's approval rules.
-5. **Replies skip the preview.** The preview gates the decision to share. Once a session is open, requiring approval for every reply would make conversation impractical. Sanitization still applies.
-6. **Only a person grants edit access.** Copy is the default. Edit access comes from the sender's setting or their choice at approval, is shown in the preview, and can never be requested by the agent through a tool.
-
-## Roadmap
-
-Planned work, roughly in priority order:
-
-1. **Relay-side identity verification.** Verify the GitHub token on `CLIENT_AUTH` instead of trusting the reported username. Required before running a shared public relay.
-2. **Direct delivery into Hermes sessions.** Through the Hermes gateway: an edit-access message goes straight into the sender's session, and clicking a copy-access notification opens a new session on the receiver's side with the shared context.
-3. **Persistent relay storage.** Replace the in-memory store (`packages/relay-server/src/store.ts` is the only file that needs to change).
-4. **More harnesses.** Codex, Claude Code, and other MCP clients. The tool is harness-agnostic; each harness needs testing for config, notifications, and user discovery.
-5. **Contact discovery.** Autocomplete from GitHub followers, org members, and repository contributors.
-6. **Offline delivery.** Email or IM fallback when the recipient is not connected.
-7. **History from more harnesses.** Hermes is supported. Codex stores sessions under `~/.codex/sessions/`, but compaction, forks, and subagent copies make correct reconstruction non-trivial. A harness that passes its session id to MCP servers would remove the "most recent session" guess.
-8. **Richer collaboration.** Live co-editing, multiple viewers per session, and integration with meetings and task tracking.
-9. **Optional end-to-end encryption** for teams that do not need relay-side sanitization.
+- A harness plugin lives in `plugins/<harness>` and is published as `@mentix/<harness>`. It depends on `@mentix/client` and `@mentix/common`. It never imports from another plugin.
+- Code that two plugins need goes into `packages/common` or `packages/client`.
+- `packages/server` does not import anything from `plugins/*`.
+- The version of the repository follows the product. A release tag `vX.Y.Z` covers every package published in it.
+- The 0.2 line (`@mentix/cli`, `@mentix/mcp-server`, `@mentix/relay-server`) is kept at the `v0.2.0` tag.

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Mentix shared session",
+    "description": "Invite a real person into the current DSH session. They open a link, see a redacted slice of the conversation, and reply; in edit mode their replies reach the agent and the agent's answers come back to the shared thread.",
+    "detail": "docs/DETAIL.md"
+  }
+}

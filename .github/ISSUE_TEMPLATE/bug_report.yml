@@ -17,9 +17,9 @@ body:
     attributes:
       label: Steps to reproduce
       placeholder: |
-        1. Start the relay with ...
-        2. Run `mentix ...`
-        3. See error
+        1. In a DSH session, ask the agent to share the conversation
+        2. Confirm the share and open the link in a browser
+        3. See the error
     validations:
       required: true
   - type: textarea
@@ -33,15 +33,15 @@ body:
     attributes:
       label: Environment
       placeholder: |
-        - OS: Ubuntu 22.04 (WSL2)
-        - Node.js: 22.x
-        - Mentix: 0.2.0
-        - Harness: Hermes Agent x.y.z
+        - OS: Windows 11 / macOS 15 / Ubuntu 24.04
+        - DSH: Desktop 0.2.2 / web
+        - Mentix plugin: 0.2.3
+        - The guest's browser and device
     validations:
       required: true
   - type: textarea
     id: logs
     attributes:
       label: Relevant logs
-      description: Remove any tokens, keys, or private content before pasting.
+      description: Remove any tokens, keys, invite links, or private content before pasting.
       render: shell

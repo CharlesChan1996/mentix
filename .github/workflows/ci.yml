@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [20, 22]
+        node: [22, 24]
     steps:
       - uses: actions/checkout@v4
 
@@ -36,3 +36,22 @@ jobs:
       - run: pnpm test
       - run: pnpm lint
       - run: pnpm format:check
+
+  # The release file must contain what the README promises, and nothing that should stay private.
+  plugin-package:
+    name: DSH plugin package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pack and list the files
+        working-directory: plugins/dsh
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          tar -tzf "$RUNNER_TEMP"/mentix-dsh-*.tgz | tee "$RUNNER_TEMP/files.txt"
+          grep -q 'package/cordis.patch.yml' "$RUNNER_TEMP/files.txt"
+          grep -q 'package/index.js' "$RUNNER_TEMP/files.txt"
+          grep -q 'package/guest.html' "$RUNNER_TEMP/files.txt"
+          ! grep -q 'package/test/' "$RUNNER_TEMP/files.txt"

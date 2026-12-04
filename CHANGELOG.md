@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-04
+
+Mentix now ships as a plugin for DeepSeek Harness (DSH). The repository is organised for a server and several harness plugins, which is the shape 0.3 will use.
+
+### Added
+
+- `@mentix/dsh`, the DSH plugin, in `plugins/dsh`. Share a session through a link from the Mentix bar above the message box. The guest opens a chat page with no install and no account. Two access levels: read and comment, or two-way with the agent. Several guests can join one conversation on one timeline. See [`plugins/dsh/CHANGELOG.md`](./plugins/dsh/CHANGELOG.md) for the details.
+- A release file, `mentix-dsh-0.2.3.tgz`, on the GitHub release, so the plugin can be installed without npm.
+- `plugins/README.md`, which describes what a plugin does and how to add one.
+- A CI job that packs the plugin and checks the file list.
+
+### Changed
+
+- The README leads with the DSH plugin, explains how to install and use it, and sets out the plan for Mentix 0.3 (a server and plugins).
+- `docs/architecture.md` describes the plugin as it is today, the 0.3 design, and the repository layout.
+- `SECURITY.md` and `CONTRIBUTING.md` describe the plugin.
+- The workspace covers `packages/*` and `plugins/*`.
+- CI runs on Node 22 and 24. Node 20 reached end of life on 2026-04-30.
+- Node 22 or later is required.
+
+### Removed
+
+- The 0.2 packages `@mentix/cli`, `@mentix/mcp-server` and `@mentix/relay-server` were removed from `main`, together with their documentation. They remain on npm at 0.2.0 and are deprecated there. Their source is at the [`v0.2.0` tag](https://github.com/CharlesChan1996/mentix/tree/v0.2.0).
+
 ## [0.2.0] - 2026-12-03
 
 ### Added
@@ -65,6 +89,7 @@ First public release.
 - Relay storage is in memory.
 - A mention carries the message text passed to the tool, not the harness's full session history.
 
-[Unreleased]: https://github.com/CharlesChan1996/mentix/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/CharlesChan1996/mentix/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/CharlesChan1996/mentix/compare/v0.2.0...v0.2.3
 [0.2.0]: https://github.com/CharlesChan1996/mentix/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/CharlesChan1996/mentix/releases/tag/v0.1.0

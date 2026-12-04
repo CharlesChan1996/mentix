@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Mentix 共享会话",
+    "description": "把一位真实的人请进当前 DSH 会话：对方打开链接即可看到脱敏后的上下文并回复；edit 模式下对方的回复会转给 AI，AI 的回答也会回到共享会话里。",
+    "detail": "docs/DETAIL.md"
+  }
+}

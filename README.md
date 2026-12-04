@@ -1,170 +1,152 @@
 # Mentix
 
 [![CI](https://github.com/CharlesChan1996/mentix/actions/workflows/ci.yml/badge.svg)](https://github.com/CharlesChan1996/mentix/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/@mentix/cli.svg)](https://www.npmjs.com/package/@mentix/cli)
+[![npm](https://img.shields.io/npm/v/@mentix/dsh.svg)](https://www.npmjs.com/package/@mentix/dsh)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
 _[中文](./README.zh-CN.md)_
 
-**Pull a real person into your running AI agent session — no copy-paste, no re-explaining context.**
+**Invite a real person into your AI agent session. They open a link, read the conversation, and talk with you and your agent.**
 
-Mentix lets you `@mention` someone from inside an AI agent conversation. They get a notification, open a link, and see what you've been working on — without you having to export anything or repeat yourself.
+No exporting, no pasting, no re-explaining. Mentix ships today as a plugin for [DeepSeek Harness](https://deepseek.com/en/harness/) (DSH).
 
-## The problem
+<p align="center">
+  <img src="./docs/images/guest-chat-light.png" alt="The page a guest opens: shared context, a reply from another guest, the agent's answer, and a message box" width="760">
+</p>
+<p align="center"><sub>The page your colleague sees. It is a sample conversation.</sub></p>
 
-Most of us already collaborate through AI agents, but the handoff between people is still manual: generate something, download it, send it to a teammate, have them paste it into their own session and ask you to re-explain what's going on. The agent never actually connects the two of you — it just sits in the middle while you do the connecting by hand.
+## What it does
 
-Mentix tries to close that gap. Instead of exporting and re-explaining, you mention someone by name, they get pinged, and they land directly in the shared context.
+- **Share a conversation from DSH.** You tell the agent "Bring Bob in". A **Mentix** bar appears above the message box. You check a preview of what will be shared, confirm, and copy a link.
+- **The guest opens a chat page.** The shared context reads as a conversation, with Markdown and code blocks. The guest needs no account and installs nothing. The page follows the light or dark theme of the device and works on a phone.
+- **Two ways to take part.**
+  - _Read and comment._ The guest reads and leaves comments. You decide when the agent sees them.
+  - _Two-way with the agent._ The guest's messages go to your agent. The answers appear on the guest's page.
+- **Several people at once.** Share one session with many people. They, you and the agent talk on one timeline.
+- **Safe by default.** You confirm every share. Only the last 3 turns are shared. API keys, tokens and home folders are removed.
 
-## What's working today
+## Install
 
-The current release is intentionally narrow: one agent harness, one core loop, done properly.
+You need DSH, version 0.2 or later.
 
-- **Four MCP tools** — the sender's agent invites a person with `mention_user` and reads the answers with `get_replies`. The receiver's agent brings a shared conversation into its own session with `open_mention` and answers with `reply_to_mention`. Tested with [Hermes Agent](https://github.com/NousResearch/hermes-agent). They should work with any standard MCP stdio client.
-- **Real conversation context** — with Hermes, a mention carries the recent turns of the conversation you are in. Mentix finds it by its session ID and reads it from Hermes's own session store, read-only. Tool calls and tool output are left out.
-- **You choose their access** — like sharing a document: they get their own copy (the default), or they can work in your session. You set it for each invite link. Your agent cannot.
-- **Replies come back to the agent** — your agent reads the answer with `get_replies` and continues the work. Each reply is labeled with its author and the access of their link. With copy access, the agent treats a reply as a comment and asks you before acting on it.
-- **No account for the receiver** — an invite link is enough to view and reply. Only the sender signs in (GitHub OAuth Device Flow).
-- **Scoped by default** — only the last few turns are shared unless you ask for more, and nothing goes out until you approve a preview.
-- **Sanitization at every hop** — API keys, tokens and local file paths are redacted before anything leaves your machine, and again on the relay.
+**From the Plugins page** (DSH Desktop and DSH web)
 
-Version 0.2 was tested end to end with a real Hermes Agent: one session mentioned a person, a second Hermes session opened the link and replied, and the first agent read the reply and carried on. Version 0.1 was also tested with a real GitHub login and two separate machines.
+1. Open **Plugins** in the sidebar and press **Add plugin**.
+2. Type `@mentix/dsh` and press **Install**.
+3. Press **Enable now**. The **Mentix** bar appears above the message box. If it does not, restart DSH.
 
-## What's planned
+DSH installs plugins with pnpm. If the page says it cannot find pnpm, run `npm install --global pnpm` once.
 
-- **Verified identity on the relay**, so a shared public relay becomes safe to run.
-- **Direct delivery into Hermes** — an edit-access message goes straight into your session, and clicking a notification opens a new session with the shared context.
-- **More harnesses** — Codex, Claude Code, and other MCP clients, including reading their conversation history.
-- **Persistent relay storage**, so restarting the relay keeps open sessions.
-- **Richer collaboration** — live co-editing, offline delivery by email or IM, and hooks into meetings and task tracking.
+**From the command line**
 
-The full roadmap is in [docs/architecture.md](./docs/architecture.md#roadmap).
+```bash
+npx @deepseek-ai/dsh plugin --profile desktop add @mentix/dsh
+```
+
+Use `--profile web` when you run `dsh web`. Restart DSH afterwards.
+
+**From the release file**
+
+Download `mentix-dsh-0.2.3.tgz` from the [latest release](https://github.com/CharlesChan1996/mentix/releases/latest). Put it in a folder whose path has no spaces, then run:
+
+```bash
+npx @deepseek-ai/dsh plugin --profile desktop add ./mentix-dsh-0.2.3.tgz
+```
+
+You can also install straight from the release address:
+
+```bash
+npx @deepseek-ai/dsh plugin --profile desktop add https://github.com/CharlesChan1996/mentix/releases/download/v0.2.3/mentix-dsh-0.2.3.tgz
+```
+
+To remove the plugin, run `npx @deepseek-ai/dsh plugin --profile desktop remove @mentix/dsh`.
+
+## Share a conversation
+
+1. In a DSH session, tell the agent: _"Bring Bob in to look at this plan."_
+2. Open the **Mentix** bar above the message box. Check the preview. It shows the last 3 turns of the conversation.
+3. Choose the access level and press **Confirm**. The link works only after you confirm. The agent cannot confirm for you.
+4. Press **Copy link** and send it to Bob.
+5. Bob opens the link in a browser. In two-way mode, his messages reach your agent, and the answers appear on his page.
+6. Press **End sharing** in the bar when you are done. The link stops working at once.
+
+### Who can open the link
+
+The plugin starts a small web server on your computer. Links look like `http://192.168.1.23:18765/i/<token>`.
+
+- On the same network, the link works as it is.
+- For people on another network, forward the port with a tunnel (Cloudflare Tunnel, Tailscale, ngrok) and set `publicUrl` in the plugin's configuration.
+- On Windows, allow DSH on private networks when the firewall asks. Otherwise the page cannot open.
+
+The full guide, with configuration, is in [`plugins/dsh`](./plugins/dsh/README.md).
+
+## How it works
+
+```
+ your DSH ── Mentix plugin ──┬── Mentix bar (preview, confirm, link, replies)
+                             ├── agent tools: share_to_friend, mentix_threads
+                             └── invite page server (a small web server on your computer)
+                                        │  http, one link per person
+                                        ▼
+                                the guest's browser
+```
+
+The plugin reads the session, builds a redacted snapshot of the last turns, and serves it on the invite page. In two-way mode it passes the guest's message to your agent and copies the answer back to the page. Shares are kept in `~/.mentix/shares.json`. Nothing leaves your computer except what the guest's browser asks for.
+
+More in [docs/architecture.md](./docs/architecture.md).
+
+## Safety
+
+- You confirm every share. A new share stays pending, and its link shows nothing until you confirm.
+- The share is a snapshot of user and assistant text. System prompts, tool calls and tool results stay on your computer.
+- API keys, tokens, private keys and home folder paths are removed from shared text, from guest replies and from messages sent to the agent.
+- A guest can read and write messages. A guest cannot run anything on your computer.
+- In two-way mode, a guest's message reaches your agent. It is marked as coming from a real person, and the agent is told to ask you before it runs commands. That is an instruction to the model. Keep your approval prompts on, and use two-way mode with people you trust.
+- Every share has its own random token. Links use plain HTTP, so use them on networks you trust, or put a tunnel with HTTPS in front.
+
+The full list is in [SECURITY.md](./SECURITY.md).
 
 ## Status
 
-Early and changing quickly. Before you rely on it, note the limitations in 0.2:
+Version 0.2.3. It works, and it is young.
 
-- There is no public relay yet. `mentix relay` starts one on your machine. To share it with others, see the [self-hosting guide](./docs/self-hosting.md).
-- The relay trusts the identity a client reports. Run it only on a network you trust. See [SECURITY.md](./SECURITY.md).
-- Relay storage is in memory, so restarting it drops open sessions.
-- A reply that reaches your agent is text from another person, and it can try to steer the agent. Keep your harness's approval prompts on, and grant edit access only to people you would let use your terminal.
+- The link works while your computer and DSH are running and reachable.
+- There are no contacts, no `@` completion in the message box and no notifications yet. The guest gets the link from you.
+- The plugin carries its own small web server. This is the first version, where the server and the plugin are one piece.
 
-## Try it in two minutes
+## Roadmap: Mentix 0.3
 
-You need Node.js 20 or later. You don't need an agent or a GitHub account. You play both people on one machine, in three terminals. The commands are for macOS, Linux, and WSL.
+Mentix 0.3 splits the work into a server and plugins.
 
-```bash
-npm install -g @mentix/cli
-```
+- **Mentix server.** One person starts it with one command (`npx @mentix/server`) for a whole network. It keeps the people directory, contacts, shared timelines, the inbox and the invite pages.
+- **Plugins, one per agent harness.** A plugin connects to the server, adds `@` completion for your contacts and a share card in the message box, notifies the receiver, and opens the shared conversation as a session in the receiver's own app.
+- **Order.** DSH first. Hermes Agent next. Claude Code and Codex through MCP after that.
+- Plugins find the server on the local network by themselves. Users install two things: the server once per network, and a plugin on each computer.
+- A service on the public internet comes after the local network version works.
 
-**Terminal 1: start a relay.**
+These are plans, and they have no dates. The design is in [docs/architecture.md](./docs/architecture.md#mentix-03-a-server-and-plugins).
 
-```bash
-mentix relay
-```
+## Repository layout
 
-**Terminal 2: Alice signs in with a test identity and starts her daemon.** `MENTIX_HOME` keeps this test identity apart from any real login.
+The layout is the one 0.3 will use. Folders marked _planned_ do not exist yet.
 
-```bash
-export MENTIX_HOME=/tmp/mentix-alice
-mentix login --dev --name alice
-mentix daemon start
-```
+| Path              | What it is                                                    | State                                           |
+| ----------------- | ------------------------------------------------------------- | ----------------------------------------------- |
+| `plugins/dsh`     | `@mentix/dsh`, the plugin for DeepSeek Harness                | **shipped** (0.2.3, with its own invite server) |
+| `packages/common` | `@mentix/common`, shared types, redaction and signing helpers | shipped, grows in 0.3                           |
+| `packages/server` | `@mentix/server`, the Mentix server                           | _planned_ for 0.3                               |
+| `packages/client` | `@mentix/client`, the SDK plugins use to talk to the server   | _planned_ for 0.3                               |
+| `plugins/hermes`  | plugin for Hermes Agent                                       | _planned_                                       |
+| `plugins/mcp`     | MCP server for Claude Code, Codex and other MCP clients       | _planned_                                       |
+| `docs`            | architecture, release notes for maintainers                   |                                                 |
 
-**Terminal 3: Alice mentions Bob.** Her agent makes this same call through MCP.
+## Earlier versions
 
-```bash
-mentix mention bob "Can you review the rollout plan before 3pm?"
-```
-
-Terminal 2 shows exactly what will be shared and Bob's access, then asks for approval. Type `y` to send it with copy access, or `edit` to give Bob edit access. Terminal 3 prints the session id and the invite link.
-
-**Terminal 3: Bob opens the link.** He has no account.
-
-```bash
-mentix attach "<invite-link>" --name bob
-```
-
-Type a reply and press Enter. It appears in Alice's daemon in terminal 2. Alice answers with `mentix reply <session-id> "..."`.
-
-## Getting started
-
-Requires Node.js 20 or later.
-
-**1. Run a relay** once, for you and the people you'll invite. `mentix relay` on any machine they can reach is enough. Trying it with colleagues on the same network? Follow the [local network quick start](./docs/self-hosting.md#quick-start-on-a-local-network). Everyone then points at it:
-
-```bash
-export MENTIX_RELAY_URL=wss://relay.example.com/ws
-```
-
-**2. Sender: install, sign in, start the daemon.**
-
-```bash
-npm install -g @mentix/cli
-mentix login            # GitHub Device Flow; use --dev for a local test identity
-mentix daemon start     # keep this running in its own terminal
-```
-
-**3. Sender: connect your agent.** For [Hermes Agent](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp), add this to its MCP config:
-
-```yaml
-mcp_servers:
-  mentix:
-    command: 'npx'
-    args: ['-y', '@mentix/mcp-server']
-    env:
-      MENTIX_HISTORY_SOURCE: 'hermes'
-```
-
-`MENTIX_HISTORY_SOURCE: hermes` shares the recent turns of your Hermes conversation. It needs Node.js 22.13 or later. Leave it out to share only the note your agent writes. Start Hermes with `hermes chat --pass-session-id` so the agent knows its session ID and Mentix shares that exact conversation. Without it, Mentix shares the most recent session.
-
-Any harness with a standard stdio MCP client should work the same way, without the history option. Check its docs for the exact config keys.
-
-**4. Mention someone.** Ask your agent to mention a person, for example: _"Ask octocat to review this plan, and wait for the answer."_ The daemon shows a preview of exactly what will be shared and waits for your approval. If they are online they get a notification. If not, you get an invite link to send them.
-
-The preview also shows their **access**, like sharing a document:
-
-- `copy` (default): they get their own copy and work on it in their own agent. Their replies reach your agent as comments.
-- `edit`: they work in your session. Your agent may act on their messages, within your harness's approval rules. Grant it only to people you would let use your terminal.
-
-Set your default with `mentix config set access copy` or `edit`. To change it for one mention, type `edit` or `copy` at the approval prompt, or run `mentix approve --access edit`. Your agent cannot choose it.
-
-**5. Receiver: open the link.** No account needed. From a terminal:
-
-```bash
-npm install -g @mentix/cli
-mentix attach "<invite-link>" --name Bob
-```
-
-Type a reply and press Enter.
-
-Or from their own agent, if it has the Mentix MCP server. A receiver needs no daemon, only the relay address and a display name:
-
-```yaml
-mcp_servers:
-  mentix:
-    command: 'npx'
-    args: ['-y', '@mentix/mcp-server']
-    env:
-      MENTIX_RELAY_URL: 'wss://relay.example.com/ws'
-      MENTIX_DISPLAY_NAME: 'bob'
-```
-
-Then they tell their agent: _"Open this Mentix link: mentix://..."_. The agent brings the shared conversation into its own session with `open_mention`, and answers with `reply_to_mention`.
-
-**6. Sender: read the answer.** Your agent reads replies with `get_replies` and carries on. You can also answer by hand with `mentix reply <session-id> "..."`.
-
-## Documentation
-
-- [Architecture](./docs/architecture.md) — components, protocol, design invariants, roadmap
-- [Self-hosting](./docs/self-hosting.md) — running a relay, configuration reference
-- [Security policy](./SECURITY.md) — security model, known limitations, reporting
-- [Contributing](./CONTRIBUTING.md) — development setup and pull request guidelines
-- [Changelog](./CHANGELOG.md)
+Mentix 0.2 was a command line tool, an MCP server and a relay: `@mentix/cli`, `@mentix/mcp-server` and `@mentix/relay-server`, all at 0.2.0. They stay on npm and their source is at the [`v0.2.0` tag](https://github.com/CharlesChan1996/mentix/tree/v0.2.0). They are no longer developed here. The DSH plugin and Mentix 0.3 replace them.
 
 ## Contributing
 
-If any of this sounds interesting — a new harness integration, verified identity on the relay, persistent storage, or just trying it and telling us what broke — issues and pull requests are welcome. This is early enough that direction-setting conversations are as useful as code. Start with [CONTRIBUTING.md](./CONTRIBUTING.md).
+Issues and pull requests are welcome. A new harness plugin, a test on another platform, or a report of what broke all help. Start with [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ## License
 
