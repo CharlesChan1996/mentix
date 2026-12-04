@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The READMEs invite readers to try the plugin, open issues, star the repository and fork it.
+
 ### Fixed
 
 - The install steps in the READMEs. The DSH Desktop app manages its own profile, so `dsh plugin --profile desktop ...` does not work there. Desktop users install from the Plugins page, with the package name or with the release address. The command line steps are for `dsh web`. The npm page of 0.2.3 still shows the old steps. The next release updates it.

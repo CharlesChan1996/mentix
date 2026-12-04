@@ -111,8 +111,12 @@ Read the full list in [SECURITY.md](https://github.com/CharlesChan1996/mentix/bl
 
 This version carries its own small web server. Mentix 0.3 moves it into a separate server that one person starts for a whole network, with contacts, `@` completion in the message box, notifications, and a copy of the conversation that opens in the receiver's own DSH. The plan is in the [project README](https://github.com/CharlesChan1996/mentix#roadmap-mentix-03).
 
-## Part of Mentix
+## Feedback, stars and forks
 
-This plugin is the DSH part of [Mentix](https://github.com/CharlesChan1996/mentix). Issues and ideas are welcome there.
+This plugin is the DSH part of [Mentix](https://github.com/CharlesChan1996/mentix). It is early, and feedback helps a lot.
+
+- If you try it, please tell me how it went in an [issue](https://github.com/CharlesChan1996/mentix/issues), even in one line.
+- If it is useful to you, a [star](https://github.com/CharlesChan1996/mentix) helps other people find it.
+- Forks are welcome, and so are plugins for other agent tools.
 
 MIT license.

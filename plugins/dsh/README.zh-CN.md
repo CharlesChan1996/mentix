@@ -111,8 +111,12 @@ http://192.168.1.23:18765/i/<token>
 
 这个版本自带一个小的网页服务。Mentix 0.3 会把它拆成一个独立的服务，由一个人在局域网里启动，大家共用。0.3 带来联系人、输入框里的 `@` 补全、通知，以及在接收方自己的 DSH 里打开的对话副本。计划见[项目 README](https://github.com/CharlesChan1996/mentix/blob/main/README.zh-CN.md#路线图mentix-03)。
 
-## 属于 Mentix
+## 欢迎反馈、Star 和 Fork
 
-这个插件是 [Mentix](https://github.com/CharlesChan1996/mentix) 在 DSH 上的一部分。欢迎在那里提 issue 和想法。
+这个插件是 [Mentix](https://github.com/CharlesChan1996/mentix) 在 DSH 上的一部分。现在还很早期，反馈对它帮助很大。
+
+- 试用之后，欢迎在 [issue](https://github.com/CharlesChan1996/mentix/issues) 里告诉我感受，一句话也可以。
+- 觉得有用的话，点一个 [Star](https://github.com/CharlesChan1996/mentix)，能让更多人看到它。
+- 欢迎 Fork，也欢迎给其他 Agent 工具写插件。
 
 MIT 许可证。

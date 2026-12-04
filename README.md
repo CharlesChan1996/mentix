@@ -15,6 +15,8 @@ No exporting, no pasting, no re-explaining. Mentix ships today as a plugin for [
 </p>
 <p align="center"><sub>The page your colleague sees. It is a sample conversation.</sub></p>
 
+It is early. If you try it, I would love to hear how it went. See [how to help](#try-it-and-tell-me-what-you-think).
+
 ## What it does
 
 - **Share a conversation from DSH.** You tell the agent "Bring Bob in". A **Mentix** bar appears above the message box. You check a preview of what will be shared, confirm, and copy a link.
@@ -146,9 +148,16 @@ The layout is the one 0.3 will use. Folders marked _planned_ do not exist yet.
 
 Mentix 0.2 was a command line tool, an MCP server and a relay: `@mentix/cli`, `@mentix/mcp-server` and `@mentix/relay-server`, all at 0.2.0. They stay on npm and their source is at the [`v0.2.0` tag](https://github.com/CharlesChan1996/mentix/tree/v0.2.0). They are no longer developed here. The DSH plugin and Mentix 0.3 replace them.
 
-## Contributing
+## Try it, and tell me what you think
 
-Issues and pull requests are welcome. A new harness plugin, a test on another platform, or a report of what broke all help. Start with [CONTRIBUTING.md](./CONTRIBUTING.md).
+Mentix is early. Real use is the fastest way for it to get better, so every bit of help counts.
+
+- **Try it.** Install the plugin, share one conversation with a colleague, and see whether it saves you a round of copy and paste.
+- **Tell me what you think.** Open an [issue](https://github.com/CharlesChan1996/mentix/issues) for a bug, a confusing step, or an idea. "I tried it and got stuck here" is one of the most useful reports. Questions about the direction are welcome too.
+- **Star the repository** if you'd like to follow it. A star also tells me that other people have the same problem.
+- **Fork it and build on it.** A plugin for another agent tool (Hermes, Claude Code, Codex, Cursor), a test on macOS or Linux, or a fix to the docs all help. Start with [CONTRIBUTING.md](./CONTRIBUTING.md) and [plugins/README.md](./plugins/README.md).
+
+Thank you for reading this far.
 
 ## License
 

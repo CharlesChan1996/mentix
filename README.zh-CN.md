@@ -15,6 +15,8 @@ _[English](./README.md)_
 </p>
 <p align="center"><sub>同事看到的页面。图中是一段示例对话。</sub></p>
 
+现在还很早期。欢迎试用，用完告诉我感受，见[怎么帮忙](#欢迎试用也欢迎提意见)。
+
 ## 它能做什么
 
 - **从 DSH 共享一段对话。** 你对 agent 说「把 Bob 拉进来」。输入框上方出现 **Mentix** 栏。你查看要共享内容的预览，确认，复制链接。
@@ -146,9 +148,16 @@ Mentix 0.3 把它拆成一个服务和一组插件。
 
 Mentix 0.2 是一个命令行工具、一个 MCP 服务和一个中继：`@mentix/cli`、`@mentix/mcp-server` 和 `@mentix/relay-server`，版本都是 0.2.0。它们还在 npm 上，源码在 [`v0.2.0` 标签](https://github.com/CharlesChan1996/mentix/tree/v0.2.0)里。它们不再在这里继续开发。DSH 插件和 Mentix 0.3 会接替它们。
 
-## 参与贡献
+## 欢迎试用，也欢迎提意见
 
-欢迎提 issue 和 pull request。一个新的 harness 插件、在其他平台上的测试、或者一份「哪里坏了」的报告，都有帮助。请从 [CONTRIBUTING.md](./CONTRIBUTING.md) 开始。
+Mentix 还很早期。真实的使用是它变好最快的方式，每一点帮助都很重要。
+
+- **试一试。** 装上插件，把一段对话分享给一位同事，看看能不能省掉一轮复制粘贴。
+- **提意见。** 遇到问题、哪一步看不懂、有新的想法，都欢迎开一个 [issue](https://github.com/CharlesChan1996/mentix/issues)。"我试了，卡在这里"是最有用的反馈之一。对方向有疑问，也欢迎直接说。
+- **点个 Star。** 想关注后续进展，可以点 Star。这也能让我知道，有人遇到了同样的问题。
+- **Fork 下来改。** 给其他 Agent 工具（Hermes、Claude Code、Codex、Cursor）写插件，在 macOS 或 Linux 上测试，或者改进文档，都很有帮助。可以从 [CONTRIBUTING.md](./CONTRIBUTING.md) 和 [plugins/README.md](./plugins/README.md) 开始。
+
+谢谢你读到这里。
 
 ## 许可证
 
