@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The install steps in the READMEs. The DSH Desktop app manages its own profile, so `dsh plugin --profile desktop ...` does not work there. Desktop users install from the Plugins page, with the package name or with the release address. The command line steps are for `dsh web`. The npm page of 0.2.3 still shows the old steps. The next release updates it.
+
 ## [0.2.3] - 2026-12-04
 
 Mentix now ships as a plugin for DeepSeek Harness (DSH). The repository is organised for a server and several harness plugins, which is the shape 0.3 will use.

@@ -37,29 +37,31 @@ _[English](./README.md)_
 
 DSH 用 pnpm 安装插件。插件页提示找不到 pnpm 时，运行一次 `npm install --global pnpm`。
 
-**用命令行安装**
+**用命令行安装**（适用于 `dsh web` 和无界面运行）
 
 ```bash
-npx @deepseek-ai/dsh plugin --profile desktop add @mentix/dsh
+npx @deepseek-ai/dsh plugin --profile web add @mentix/dsh
 ```
 
-用 `dsh web` 的话，把 `--profile desktop` 换成 `--profile web`。装完重启 DSH。
+桌面版自己管理配置，命令行改不了它。桌面版请用上面的插件页。装完重启 DSH。
 
-**用发布页的安装包**
+**用发布页的地址安装**（DSH 桌面版和网页版）
 
-从[最新发布页](https://github.com/CharlesChan1996/mentix/releases/latest)下载 `mentix-dsh-0.2.3.tgz`。放在路径里没有空格的文件夹，然后运行：
+npm 慢或者打不开时，可以安装 GitHub 发布页上的插件文件。在 **Plugins（插件）** 页点 **Add plugin（添加插件）**，把下面这个地址填进去，代替包名：
+
+```
+https://github.com/CharlesChan1996/mentix/releases/download/v0.2.3/mentix-dsh-0.2.3.tgz
+```
+
+用命令行安装（适用于 `dsh web`）：
 
 ```bash
-npx @deepseek-ai/dsh plugin --profile desktop add ./mentix-dsh-0.2.3.tgz
+npx @deepseek-ai/dsh plugin --profile web add https://github.com/CharlesChan1996/mentix/releases/download/v0.2.3/mentix-dsh-0.2.3.tgz
 ```
 
-也可以直接用发布页的地址安装：
+也可以从[最新发布页](https://github.com/CharlesChan1996/mentix/releases/latest)下载 `mentix-dsh-0.2.3.tgz`，再用 `dsh plugin --profile web add ./mentix-dsh-0.2.3.tgz` 添加下载的文件。文件放在路径里没有空格的文件夹。
 
-```bash
-npx @deepseek-ai/dsh plugin --profile desktop add https://github.com/CharlesChan1996/mentix/releases/download/v0.2.3/mentix-dsh-0.2.3.tgz
-```
-
-卸载用 `npx @deepseek-ai/dsh plugin --profile desktop remove @mentix/dsh`。
+卸载：在插件页操作。用 `dsh web` 的话，也可以运行 `npx @deepseek-ai/dsh plugin --profile web remove @mentix/dsh`。
 
 ## 共享一段对话
 

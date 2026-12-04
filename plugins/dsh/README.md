@@ -20,29 +20,31 @@ You pick a conversation and press share. You send a link. Your colleague opens i
 
 DSH installs plugins with pnpm. If the page says it cannot find pnpm, run `npm install --global pnpm` once.
 
-**From the command line**
+**From the command line** (for `dsh web` and headless use)
 
 ```bash
-npx @deepseek-ai/dsh plugin --profile desktop add @mentix/dsh
+npx @deepseek-ai/dsh plugin --profile web add @mentix/dsh
 ```
 
-Use `--profile web` when you run `dsh web`. Restart DSH afterwards.
+The Desktop app manages its own profile, and the command line cannot change it. In Desktop, use the Plugins page above. Restart DSH afterwards.
 
-**From the release file**
+**From the release address** (DSH Desktop and DSH web)
 
-Download `mentix-dsh-0.2.3.tgz` from the [latest release](https://github.com/CharlesChan1996/mentix/releases/latest). Then run:
+If npm is slow or blocked for you, install the plugin file that is attached to the GitHub release. In **Plugins**, press **Add plugin** and paste this address instead of the package name:
+
+```
+https://github.com/CharlesChan1996/mentix/releases/download/v0.2.3/mentix-dsh-0.2.3.tgz
+```
+
+On the command line, for `dsh web`:
 
 ```bash
-npx @deepseek-ai/dsh plugin --profile desktop add ./mentix-dsh-0.2.3.tgz
+npx @deepseek-ai/dsh plugin --profile web add https://github.com/CharlesChan1996/mentix/releases/download/v0.2.3/mentix-dsh-0.2.3.tgz
 ```
 
-Put the file in a folder whose path has no spaces. You can also install straight from the release address:
+You can also download `mentix-dsh-0.2.3.tgz` from the [latest release](https://github.com/CharlesChan1996/mentix/releases/latest) and add the downloaded file with `dsh plugin --profile web add ./mentix-dsh-0.2.3.tgz`. Keep it in a folder whose path has no spaces.
 
-```bash
-npx @deepseek-ai/dsh plugin --profile desktop add https://github.com/CharlesChan1996/mentix/releases/download/v0.2.3/mentix-dsh-0.2.3.tgz
-```
-
-To update, run the same command with the newer version. To remove the plugin, run `npx @deepseek-ai/dsh plugin --profile desktop remove @mentix/dsh`.
+To remove the plugin, use the Plugins page, or run `npx @deepseek-ai/dsh plugin --profile web remove @mentix/dsh` for `dsh web`.
 
 ## Share a conversation
 
